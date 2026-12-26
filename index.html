@@ -94,6 +94,16 @@
           <h2 class="text-lg font-bold text-slate-900">Update Profile</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
+              <input id="prof-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Mobile Number</label>
+              <input id="prof-phone" type="tel" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">Email</label>
               <input id="prof-email" type="email" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             </div>
@@ -108,7 +118,34 @@
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">Default Delivery Address</label>
-            <input id="prof-address" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">Location Type</label>
+                <select id="prof-addr-type" onchange="toggleProfileUnitFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  <option value="Home">Home</option>
+                  <option value="Apartment">Apartment</option>
+                  <option value="Business">Business</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-[11px] text-slate-500 mb-1">Street Address</label>
+                <input id="prof-address" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+            </div>
+            <div id="prof-unit-fields" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+              <div class="sm:col-span-2">
+                <label id="prof-bldg-label" class="block text-[11px] text-slate-500 mb-1">Apartment / Building Name</label>
+                <input id="prof-building" type="text" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">Unit / Suite #</label>
+                <input id="prof-unit" type="text" placeholder="e.g. 4B" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+            </div>
+            <div class="mt-3 max-w-xs">
+              <label class="block text-[11px] text-slate-500 mb-1">Postal Code</label>
+              <input id="prof-postal" type="text" required placeholder="e.g. V8X 3X1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
+            </div>
           </div>
           <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800">Save Profile</button>
         </form>
@@ -222,13 +259,50 @@
       </div>
       <div id="checkout-summary" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200"></div>
       <form onsubmit="submitOrder(event)" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
+            <input id="c-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Mobile Number</label>
+            <input id="c-phone" type="tel" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">Quantity</label>
           <input id="c-qty" type="number" min="1" value="1" oninput="updateTotal()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">Delivery Address</label>
-          <input id="c-address" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">Type</label>
+              <select id="c-addr-type" onchange="toggleCheckoutUnitFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="Home">Home</option>
+                <option value="Apartment">Apartment</option>
+                <option value="Business">Business</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] text-slate-500 mb-1">Street</label>
+              <input id="c-address" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <div id="c-unit-fields" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
+            <div class="sm:col-span-2">
+              <label id="c-bldg-label" class="block text-[11px] text-slate-500 mb-1">Apartment / Building Name</label>
+              <input id="c-building" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">Unit / Suite #</label>
+              <input id="c-unit" placeholder="e.g. 4B" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <div class="mt-2">
+            <label class="block text-[11px] text-slate-500 mb-1">Postal Code</label>
+            <input id="c-postal" required placeholder="e.g. V8X 3X1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
+          </div>
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">Delivery Carrier</label>
@@ -257,9 +331,15 @@
 
     const DEFAULT_STATE = {
       profile: {
+        name: 'Alex Rivera',
+        phone: '+1 (250) 555-0194',
         email: 'alex@example.com',
         carrier: 'DHL Express',
-        address: '742 Evergreen Terrace, Saanich, BC'
+        address_type: 'Home',
+        address: '742 Evergreen Terrace, Saanich, BC',
+        building_name: '',
+        unit_number: '',
+        postal_code: 'V8X 3X1'
       },
       products: [
         {
@@ -294,17 +374,51 @@
           id: 'ORD-1001',
           tracking_code: 'TRK-90412',
           customer: 'alex@example.com',
+          customer_name: 'Alex Rivera',
+          customer_phone: '+1 (250) 555-0194',
           product_id: 1,
           product_name: 'Mechanical Keychron Keyboard',
           image_url: 'https://placehold.co/600x400/eef2ff/3730a3?text=Keyboard+Front',
           qty: 1,
           total: 129.0,
           carrier: 'DHL Express',
+          address_type: 'Home',
           address: '742 Evergreen Terrace, Saanich, BC',
+          building_name: '',
+          unit_number: '',
+          postal_code: 'V8X 3X1',
           status: 'In Transit'
         }
       ]
     };
+
+    function formatAddress(obj) {
+      const type = obj.address_type || 'Home';
+      const bldg = (obj.building_name || '').trim();
+      const unit = (obj.unit_number || '').trim();
+      const unitPart = [bldg, unit ? `Unit ${unit}` : ''].filter(Boolean).join(', ');
+      const postal = (obj.postal_code || '').trim().toUpperCase();
+      return `[${type}] ${obj.address || ''}${unitPart ? ` (${unitPart})` : ''}${postal ? ` · ${postal}` : ''}`;
+    }
+
+    function toggleUnitFields(typeSelectId, containerId, labelId) {
+      const type = document.getElementById(typeSelectId)?.value || 'Home';
+      const container = document.getElementById(containerId);
+      const label = document.getElementById(labelId);
+      if (!container) return;
+      container.classList.toggle('hidden', type === 'Home');
+      if (label) {
+        label.textContent = type === 'Business' ? 'Business / Building Name' : 'Apartment / Building Name';
+      }
+    }
+
+    function toggleProfileUnitFields() {
+      toggleUnitFields('prof-addr-type', 'prof-unit-fields', 'prof-bldg-label');
+    }
+
+    function toggleCheckoutUnitFields() {
+      toggleUnitFields('c-addr-type', 'c-unit-fields', 'c-bldg-label');
+    }
 
     function loadState() {
       try {
@@ -417,7 +531,7 @@
                 <img src="${o.image_url || 'https://placehold.co/600x400/e2e8f0/334155?text=Order'}" class="w-14 h-14 rounded-xl object-cover bg-slate-100" />
                 <div>
                   <div class="font-bold">${o.product_name} <span class="text-slate-500 font-normal">&times; ${o.qty}</span></div>
-                  <div class="text-xs text-slate-500">${o.id} &middot; ${o.carrier} &middot; $${Number(o.total).toFixed(2)}</div>
+                  <div class="text-xs text-slate-500">${o.id} &middot; ${o.customer_name || o.customer} &middot; ${o.customer_phone || ''} &middot; ${o.carrier} &middot; $${Number(o.total).toFixed(2)}</div>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -441,12 +555,14 @@
 
     function renderTracking() {
       const code = (document.getElementById('tracking-input').value || '').trim().toUpperCase();
-      const matches = code ? state.orders.filter((o) => (o.tracking_code || '').toUpperCase().includes(code)) : state.orders;
+      const matches = code
+        ? state.orders.filter((o) => (o.tracking_code || '').toUpperCase().includes(code))
+        : state.orders;
       document.getElementById('tracking-results').innerHTML = matches.length ? matches.map((o) => `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div class="font-bold">${o.product_name} &middot; <span class="font-mono text-indigo-600">${o.tracking_code}</span></div>
-            <div class="text-xs text-slate-500">${o.carrier} &middot; ${o.address}</div>
+            <div class="font-bold text-slate-900">${o.product_name} &middot; <span class="font-mono text-indigo-600">${o.tracking_code}</span></div>
+            <div class="text-xs text-slate-500">${o.carrier} &middot; ${formatAddress(o)}</div>
           </div>
           <span class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">${o.status}</span>
         </div>
@@ -457,9 +573,16 @@
       const p = state.products.find((x) => x.id === productId);
       if (!p) return;
       checkoutProductId = productId;
+      document.getElementById('c-name').value = state.profile.name || '';
+      document.getElementById('c-phone').value = state.profile.phone || '';
       document.getElementById('c-qty').max = p.qty;
       document.getElementById('c-qty').value = 1;
+      document.getElementById('c-addr-type').value = state.profile.address_type || 'Home';
       document.getElementById('c-address').value = state.profile.address || '';
+      document.getElementById('c-building').value = state.profile.building_name || '';
+      document.getElementById('c-unit').value = state.profile.unit_number || '';
+      document.getElementById('c-postal').value = state.profile.postal_code || '';
+      toggleCheckoutUnitFields();
       document.getElementById('c-carrier').value = state.profile.carrier || p.carrier;
       const thumb = (p.images && p.images[0]) || 'https://placehold.co/600x400/e2e8f0/334155?text=Product';
       document.getElementById('checkout-summary').innerHTML = `
@@ -484,6 +607,11 @@
       openCheckout(product.id);
       document.getElementById('c-qty').value = Math.min(product.qty, Math.max(1, parseInt(order.qty || 1, 10)));
       if (order.address) document.getElementById('c-address').value = order.address;
+      if (order.address_type) document.getElementById('c-addr-type').value = order.address_type;
+      document.getElementById('c-building').value = order.building_name || '';
+      document.getElementById('c-unit').value = order.unit_number || '';
+      if (order.postal_code) document.getElementById('c-postal').value = order.postal_code;
+      toggleCheckoutUnitFields();
       if (order.carrier) document.getElementById('c-carrier').value = order.carrier;
       updateTotal();
     }
@@ -509,17 +637,27 @@
       p.qty -= qty;
       if (p.qty === 0) p.available = false;
       const tracking = 'TRK-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+      const addrType = document.getElementById('c-addr-type').value;
+      const buildingName = document.getElementById('c-building').value.trim();
+      const unitNumber = document.getElementById('c-unit').value.trim();
+      const postalCode = document.getElementById('c-postal').value.trim().toUpperCase();
       state.orders.unshift({
         id: 'ORD-' + (1000 + state.orders.length + 1),
         tracking_code: tracking,
         customer: state.profile.email,
+        customer_name: document.getElementById('c-name').value.trim(),
+        customer_phone: document.getElementById('c-phone').value.trim(),
         product_id: p.id,
         product_name: p.name,
         image_url: (p.images && p.images[0]) || '',
         qty,
         total: Number((p.price * qty).toFixed(2)),
         carrier: document.getElementById('c-carrier').value,
+        address_type: addrType,
         address: document.getElementById('c-address').value.trim(),
+        building_name: addrType === 'Home' ? '' : buildingName,
+        unit_number: addrType === 'Home' ? '' : unitNumber,
+        postal_code: postalCode,
         status: 'Paid'
       });
       saveState();
@@ -530,10 +668,17 @@
 
     function saveProfile(e) {
       e.preventDefault();
+      const addrType = document.getElementById('prof-addr-type').value;
       state.profile = {
+        name: document.getElementById('prof-name').value.trim(),
+        phone: document.getElementById('prof-phone').value.trim(),
         email: document.getElementById('prof-email').value.trim(),
         carrier: document.getElementById('prof-carrier').value,
-        address: document.getElementById('prof-address').value.trim()
+        address_type: addrType,
+        address: document.getElementById('prof-address').value.trim(),
+        building_name: addrType === 'Home' ? '' : document.getElementById('prof-building').value.trim(),
+        unit_number: addrType === 'Home' ? '' : document.getElementById('prof-unit').value.trim(),
+        postal_code: document.getElementById('prof-postal').value.trim().toUpperCase()
       };
       saveState();
       showToast('Profile saved');
@@ -616,7 +761,10 @@
       document.getElementById('admin-orders-tbody').innerHTML = state.orders.map((o) => `
         <tr>
           <td class="py-2.5 pr-3 font-mono text-xs">${o.tracking_code}</td>
-          <td class="py-2.5 px-3">${o.customer}</td>
+          <td class="py-2.5 px-3">
+            <div class="font-medium">${o.customer_name || o.customer}</div>
+            <div class="text-[11px] text-slate-500">${o.customer_phone || o.customer}</div>
+          </td>
           <td class="py-2.5 px-3">$${Number(o.total).toFixed(2)}</td>
           <td class="py-2.5 pl-3">
             <select onchange="updateStatus('${o.id}', this.value)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white">
@@ -628,9 +776,16 @@
     }
 
     function renderAll() {
+      document.getElementById('prof-name').value = state.profile.name || '';
+      document.getElementById('prof-phone').value = state.profile.phone || '';
       document.getElementById('prof-email').value = state.profile.email || '';
       document.getElementById('prof-carrier').value = state.profile.carrier || 'DHL Express';
+      document.getElementById('prof-addr-type').value = state.profile.address_type || 'Home';
       document.getElementById('prof-address').value = state.profile.address || '';
+      document.getElementById('prof-building').value = state.profile.building_name || '';
+      document.getElementById('prof-unit').value = state.profile.unit_number || '';
+      document.getElementById('prof-postal').value = state.profile.postal_code || '';
+      toggleProfileUnitFields();
       renderStore();
       renderOrders();
       renderTracking();
