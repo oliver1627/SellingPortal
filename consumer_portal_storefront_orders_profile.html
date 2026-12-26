@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CommerceStack — Consumer Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="/consumer.html" class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold">CS</div>
+        <span class="font-bold text-slate-900">CommerceStack</span>
+        <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">Consumer</span>
+      </a>
+      <nav class="flex items-center gap-4 text-sm">
+        <button type="button" onclick="showSection('store')" class="text-slate-700 hover:text-indigo-600 font-medium">Storefront</button>
+        <button type="button" onclick="showSection('orders')" class="text-slate-700 hover:text-indigo-600 font-medium">My Orders</button>
+        <button type="button" onclick="showSection('profile')" class="text-slate-700 hover:text-indigo-600 font-medium">Profile</button>
+        <a href="/tracking.html" class="text-slate-600 hover:text-slate-900">Tracking</a>
+        <a href="/admin.html" class="text-slate-600 hover:text-slate-900">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <!-- Storefront -->
+    <section id="sec-store" class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">Storefront</h1>
+          <p class="text-sm text-slate-600 mt-1">Browse products, switch gallery thumbnails, and checkout with Stripe.</p>
+        </div>
+        <input id="search-input" type="text" placeholder="Search products..." oninput="renderStore()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm w-full sm:w-64" />
+      </div>
+      <div id="product-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </section>
+
+    <!-- My Orders -->
+    <section id="sec-orders" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-bold text-slate-900">My Orders</h2>
+        <span id="orders-count" class="text-xs font-medium text-slate-500"></span>
+      </div>
+      <div id="orders-list" class="space-y-4"></div>
+    </section>
+
+    <!-- Profile -->
+    <section id="sec-profile" class="hidden">
+      <form onsubmit="saveProfile(event)" class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 max-w-2xl">
+        <h2 class="text-lg font-bold text-slate-900">Update Profile</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
+            <input id="prof-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Mobile Number</label>
+            <input id="prof-phone" type="tel" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Email</label>
+            <input id="prof-email" type="email" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Preferred Carrier</label>
+            <select id="prof-carrier" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="DHL Express">DHL Express</option>
+              <option value="FedEx Priority">FedEx Priority</option>
+              <option value="UPS Ground">UPS Ground</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Address Type</label>
+            <select id="prof-addr-type" onchange="toggleUnitFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Home">Home</option>
+              <option value="Apartment">Apartment</option>
+              <option value="Business">Business</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Street Address</label>
+            <input id="prof-address" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div id="prof-unit-fields" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Apartment / Building Name</label>
+            <input id="prof-building" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Unit / Suite #</label>
+            <input id="prof-unit" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="max-w-xs">
+          <label class="block text-xs font-medium text-slate-600 mb-1">Postal Code</label>
+          <input id="prof-postal" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
+        </div>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800">Save Profile</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Checkout Modal -->
+  <div id="checkout-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Stripe Checkout</h3>
+        <button type="button" onclick="closeCheckout()" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+      </div>
+      <div id="checkout-summary" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200"></div>
+      <form onsubmit="submitOrder(event)" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
+            <input id="c-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Mobile</label>
+            <input id="c-phone" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Quantity</label>
+          <input id="c-qty" type="number" min="1" value="1" oninput="updateTotal()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Delivery Address</label>
+          <input id="c-address" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Postal Code</label>
+            <input id="c-postal" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Carrier</label>
+            <select id="c-carrier" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="DHL Express">DHL Express</option>
+              <option value="FedEx Priority">FedEx Priority</option>
+              <option value="UPS Ground">UPS Ground</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t text-sm font-semibold">
+          <span>Total</span>
+          <span id="c-total">$0.00</span>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Pay with Stripe</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEY = 'commercestack_shared_state_v1';
+    const STATUS_STEPS = ['Paid', 'Packed', 'In Transit', 'Out for Delivery', 'Delivered'];
+    let checkoutProductId = null;
+
+    const DEFAULT_STATE = {
+      profile: {
+        name: 'Alex Rivera',
+        phone: '+1 (250) 555-0194',
+        email: 'alex@example.com',
+        carrier: 'DHL Express',
+        address_type: 'Apartment',
+        address: '742 Evergreen Terrace, Saanich, BC',
+        building_name: 'Oakridge Residences',
+        unit_number: '4B',
+        postal_code: 'V8X 3X1'
+      },
+      products: [
+        {
+          id: 1,
+          name: 'Mechanical Keychron Keyboard',
+          price: 129.0,
+          qty: 12,
+          available: true,
+          carrier: 'DHL Express',
+          description: 'Hot-swappable wireless mechanical keyboard with aluminum frame.',
+          images: [
+            'https://placehold.co/600x400/eef2ff/3730a3?text=Keyboard+Front',
+            'https://placehold.co/600x400/dbeafe/1e40af?text=Keyboard+Angle'
+          ]
+        }
+      ],
+      orders: []
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const p = JSON.parse(raw);
+        return {
+          profile: { ...DEFAULT_STATE.profile, ...(p.profile || {}) },
+          products: Array.isArray(p.products) && p.products.length ? p.products : DEFAULT_STATE.products,
+          orders: Array.isArray(p.orders) ? p.orders : []
+        };
+      } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    let state = loadState();
+    function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function showSection(sec) {
+      ['store', 'orders', 'profile'].forEach((s) => {
+        document.getElementById(`sec-${s}`).classList.toggle('hidden', s !== sec);
+      });
+      if (sec === 'orders') renderOrders();
+    }
+
+    function toggleUnitFields() {
+      const isHome = document.getElementById('prof-addr-type').value === 'Home';
+      document.getElementById('prof-unit-fields').classList.toggle('hidden', isHome);
+    }
+
+    function generateTracking(carrier) {
+      const d = (n) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+      if (carrier === 'UPS Ground') return `1Z999AA1${d(10)}`;
+      if (carrier === 'DHL Express') return `DHL${d(10)}`;
+      if (carrier === 'FedEx Priority') return `FX${d(12)}`;
+      return `TRK-${d(6)}`;
+    }
+
+    function swapThumb(productId, idx) {
+      const p = state.products.find((x) => x.id === productId);
+      if (!p || !Array.isArray(p.images) || !p.images[idx]) return;
+      const img = document.getElementById(`p-img-${productId}`);
+      if (img) img.src = p.images[idx];
+    }
+
+    function renderStore() {
+      const q = (document.getElementById('search-input').value || '').toLowerCase();
+      const items = state.products.filter((p) => (p.name || '').toLowerCase().includes(q));
+      document.getElementById('product-grid').innerHTML = items.map((p) => {
+        const imgs = Array.isArray(p.images) && p.images.length ? p.images : ['https://placehold.co/600x400/e2e8f0/334155?text=Product'];
+        const canBuy = p.available && p.qty > 0;
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
+            <img id="p-img-${p.id}" src="${imgs[0]}" class="w-full h-44 object-cover bg-slate-100" />
+            ${imgs.length > 1 ? `
+              <div class="px-4 pt-2.5 flex items-center gap-2 overflow-x-auto">
+                ${imgs.map((src, idx) => `
+                  <button type="button" onclick="swapThumb(${p.id}, ${idx})" class="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shrink-0">
+                    <img src="${src}" class="w-full h-full object-cover" />
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="font-bold text-slate-900">${p.name}</h3>
+                  <span class="font-bold text-indigo-600">$${Number(p.price).toFixed(2)}</span>
+                </div>
+                <p class="text-sm text-slate-600 mt-1">${p.description}</p>
+                <div class="mt-3 text-xs text-slate-500">${canBuy ? `${p.qty} in stock` : 'Out of stock'} &middot; ${p.carrier}</div>
+              </div>
+              <button type="button" ${canBuy ? '' : 'disabled'} onclick="openCheckout(${p.id})" class="w-full py-2.5 rounded-xl text-sm font-semibold ${canBuy ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-200 text-slate-500'}">
+                ${canBuy ? 'Buy with Stripe' : 'Unavailable'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderOrders() {
+      document.getElementById('orders-count').textContent = `${state.orders.length} order(s)`;
+      document.getElementById('orders-list').innerHTML = state.orders.length ? state.orders.map((o) => {
+        const stepIdx = Math.max(0, STATUS_STEPS.indexOf(o.status));
+        const pct = Math.round(((stepIdx + 1) / STATUS_STEPS.length) * 100);
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="font-bold">${o.product_name} &times; ${o.qty}</div>
+                <div class="text-xs text-slate-500">${o.id} &middot; ${o.carrier} &middot; $${Number(o.total).toFixed(2)}</div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">${o.status}</span>
+                <button type="button" onclick="reorderOrder('${o.id}')" class="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Reorder</button>
+                <a href="/tracking.html?code=${encodeURIComponent(o.tracking_code)}" class="px-3 py-1 rounded-lg text-xs font-medium bg-slate-900 text-white">${o.carrier} &middot; ${o.tracking_code}</a>
+              </div>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div class="bg-indigo-600 h-2" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-sm text-slate-500">No orders yet.</div>';
+    }
+
+    function openCheckout(productId) {
+      const p = state.products.find((x) => x.id === productId);
+      if (!p) return;
+      checkoutProductId = productId;
+      document.getElementById('c-name').value = state.profile.name || '';
+      document.getElementById('c-phone').value = state.profile.phone || '';
+      document.getElementById('c-qty').max = p.qty;
+      document.getElementById('c-qty').value = 1;
+      document.getElementById('c-address').value = state.profile.address || '';
+      document.getElementById('c-postal').value = state.profile.postal_code || '';
+      document.getElementById('c-carrier').value = state.profile.carrier || p.carrier;
+      document.getElementById('checkout-summary').innerHTML = `
+        <img src="${(p.images && p.images[0]) || ''}" class="w-14 h-14 rounded-lg object-cover bg-slate-100" />
+        <div class="text-sm"><div class="font-semibold">${p.name}</div><div class="text-slate-500">$${Number(p.price).toFixed(2)}</div></div>
+      `;
+      updateTotal();
+      document.getElementById('checkout-modal').classList.remove('hidden');
+    }
+
+    function reorderOrder(orderId) {
+      const o = state.orders.find((x) => x.id === orderId);
+      if (!o) return;
+      openCheckout(o.product_id);
+      document.getElementById('c-qty').value = o.qty || 1;
+      if (o.address) document.getElementById('c-address').value = o.address;
+      if (o.postal_code) document.getElementById('c-postal').value = o.postal_code;
+      if (o.carrier) document.getElementById('c-carrier').value = o.carrier;
+      updateTotal();
+    }
+
+    function closeCheckout() { document.getElementById('checkout-modal').classList.add('hidden'); }
+    function updateTotal() {
+      const p = state.products.find((x) => x.id === checkoutProductId);
+      const qty = Math.max(1, parseInt(document.getElementById('c-qty').value || '1', 10));
+      document.getElementById('c-total').textContent = p ? `$${(p.price * qty).toFixed(2)}` : '$0.00';
+    }
+
+    function submitOrder(e) {
+      e.preventDefault();
+      const p = state.products.find((x) => x.id === checkoutProductId);
+      const qty = Math.max(1, parseInt(document.getElementById('c-qty').value || '1', 10));
+      if (!p || !p.available || p.qty < qty) return showToast('Insufficient stock');
+      p.qty -= qty;
+      if (p.qty === 0) p.available = false;
+      const carrier = document.getElementById('c-carrier').value;
+      const code = generateTracking(carrier);
+      state.orders.unshift({
+        id: 'ORD-' + (1000 + state.orders.length + 1),
+        tracking_code: code,
+        customer: state.profile.email,
+        product_id: p.id,
+        product_name: p.name,
+        image_url: (p.images && p.images[0]) || '',
+        qty,
+        total: Number((p.price * qty).toFixed(2)),
+        carrier,
+        address: document.getElementById('c-address').value.trim(),
+        postal_code: document.getElementById('c-postal').value.trim().toUpperCase(),
+        status: 'Paid'
+      });
+      saveState();
+      closeCheckout();
+      renderStore();
+      renderOrders();
+      showSection('orders');
+      showToast(`Paid! ${carrier} · ${code}`);
+    }
+
+    function saveProfile(e) {
+      e.preventDefault();
+      const addrType = document.getElementById('prof-addr-type').value;
+      state.profile = {
+        name: document.getElementById('prof-name').value.trim(),
+        phone: document.getElementById('prof-phone').value.trim(),
+        email: document.getElementById('prof-email').value.trim(),
+        carrier: document.getElementById('prof-carrier').value,
+        address_type: addrType,
+        address: document.getElementById('prof-address').value.trim(),
+        building_name: addrType === 'Home' ? '' : document.getElementById('prof-building').value.trim(),
+        unit_number: addrType === 'Home' ? '' : document.getElementById('prof-unit').value.trim(),
+        postal_code: document.getElementById('prof-postal').value.trim().toUpperCase()
+      };
+      saveState();
+      showToast('Profile saved');
+    }
+
+    function init() {
+      document.getElementById('prof-name').value = state.profile.name || '';
+      document.getElementById('prof-phone').value = state.profile.phone || '';
+      document.getElementById('prof-email').value = state.profile.email || '';
+      document.getElementById('prof-carrier').value = state.profile.carrier || 'DHL Express';
+      document.getElementById('prof-addr-type').value = state.profile.address_type || 'Home';
+      document.getElementById('prof-address').value = state.profile.address || '';
+      document.getElementById('prof-building').value = state.profile.building_name || '';
+      document.getElementById('prof-unit').value = state.profile.unit_number || '';
+      document.getElementById('prof-postal').value = state.profile.postal_code || '';
+      toggleUnitFields();
+      renderStore();
+      renderOrders();
+    }
+
+    init();
+  </script>
+</body>
+</html>
