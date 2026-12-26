@@ -41,6 +41,10 @@ import hashlib
 import hmac
 import json
 import os
+import re
+import secrets
+import smtplib
+from email.message import EmailMessage
 import time
 import uuid
 from pathlib import Path
@@ -52,7 +56,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, Text, create_engine
-from sqlalchemy.orm import Session, declarative_base, relationship, sessionmaker
+from sqlalchemy.orm import Session, object_session, declarative_base, relationship, sessionmaker
 
 try:
     import stripe
@@ -67,7 +71,7 @@ UPLOAD_DIR = BASE_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'commerce.db'}")
-JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
+JWT_SECRET = os.getenv("JWT_SECRET") or uuid.uuid4().hex + uuid.uuid4().hex
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
 
 if stripe and STRIPE_SECRET_KEY:
@@ -75,6 +79,26 @@ if stripe and STRIPE_SECRET_KEY:
 
 STATUS_STEPS = ["Paid", "Packed", "In Transit", "Out for Delivery", "Delivered"]
 ALLOWED_CARRIERS = ["DHL Express", "FedEx Priority", "UPS Ground"]
+
+
+def generate_carrier_tracking_code(carrier: str) -> str:
+    """
+    Generate a carrier-formatted tracking number.
+    In production, replace or wrap this with a real carrier/aggregator API
+    (e.g., UPS Shipping API, EasyPost, or Shippo) when creating a label.
+    """
+    suffix = uuid.uuid4().hex.upper()
+    if carrier == "UPS Ground":
+        # Standard UPS parcel format starts with 1Z + 6-char shipper + 2-digit service + 8-char serial
+        return f"1Z999AA1{suffix[:10]}"
+    if carrier == "DHL Express":
+        digits = "".join(str(int(ch, 16) % 10) for ch in suffix[:10])
+        return f"DHL{digits}"
+    if carrier == "FedEx Priority":
+        digits = "".join(str(int(ch, 16) % 10) for ch in suffix[:12])
+        return f"FX{digits}"
+    return f"TRK-{suffix[:8]}"
+
 
 engine = create_engine(
     DATABASE_URL,
@@ -94,6 +118,14 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
     role = Column(String, default="consumer", nullable=False)  # "consumer" | "admin"
+    full_name = Column(String, default="", nullable=False)
+    mobile_number = Column(String, default="", nullable=False)
+    preferred_carrier = Column(String, default="DHL Express", nullable=False)
+    address_type = Column(String, default="Home", nullable=False)  # "Home" | "Apartment" | "Business"
+    street_address = Column(String, default="", nullable=False)
+    building_name = Column(String, default="", nullable=False)
+    unit_number = Column(String, default="", nullable=False)
+    postal_code = Column(String, default="", nullable=False)
 
 
 class Product(Base):
@@ -128,15 +160,102 @@ class Order(Base):
     qty = Column(Integer, nullable=False)
     total = Column(Float, nullable=False)
     address = Column(String, nullable=False)
+    address_type = Column(String, default="Home", nullable=False)
+    building_name = Column(String, default="", nullable=False)
+    unit_number = Column(String, default="", nullable=False)
+    postal_code = Column(String, default="", nullable=False)
     carrier = Column(String, nullable=False)
     tracking_code = Column(String, unique=True, index=True, nullable=False)
+    tracking_note = Column(String, default="", nullable=False)
+    tracking_updated_at = Column(String, default="", nullable=False)
     status = Column(String, default="Paid", nullable=False)
     stripe_payment_intent_id = Column(String, default="", nullable=False)
 
     product = relationship("Product", back_populates="orders")
 
 
+class PendingSignup(Base):
+    """A sign-up waiting for its emailed code. No account exists until it's verified."""
+    __tablename__ = "pending_signups"
+
+    email = Column(String, primary_key=True)
+    password_hash = Column(String, nullable=False)
+    code_hash = Column(String, nullable=False)
+    sent_at = Column(Integer, nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+
+
+TYPES = ["Electronics", "Audio", "Accessories", "Clothing", "Home", "Other"]
+SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "support@example.com")
+
+
+class ProductKind(Base):
+    __tablename__ = "product_kinds"
+    product_id = Column(Integer, primary_key=True)
+    kind = Column(String, nullable=False)
+
+
+class Refund(Base):
+    __tablename__ = "refunds"
+    id = Column(Integer, primary_key=True)
+    order_id = Column(Integer, ForeignKey("orders.id"), unique=True, nullable=False)
+    reason = Column(String, nullable=False)
+    status = Column(String, default="Requested", nullable=False)
+    order = relationship("Order")
+
+
+class SupportMessage(Base):
+    __tablename__ = "support_messages"
+    id = Column(Integer, primary_key=True)
+    email = Column(String, index=True, nullable=False)
+    subject = Column(String, nullable=False)
+    message = Column(Text, nullable=False)
+    sent_at = Column(Integer, nullable=False)
+
+
+class Attachment(Base):
+    """Customer photos, kept in the database so only admins can see them."""
+    __tablename__ = "attachments"
+    key = Column(String, primary_key=True)  # e.g. "refund:3" or "support:5"
+    data = Column(Text, nullable=False)
+
+
 Base.metadata.create_all(bind=engine)
+
+
+def photo_field():
+    # optional PNG, JPG, WebP or GIF data URL, about 2 MB at most
+    return Field(default="", max_length=2_800_000,
+                 pattern=r"^(data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*)?$")
+
+
+def photo_of(row, key: str) -> str:
+    found = object_session(row).get(Attachment, key)
+    return found.data if found else ""
+
+
+def send_code(email: str, code: str) -> None:
+    send_mail(email, "Your CommerceStack verification code", f"Your code is {code}. It expires in 10 minutes.")
+
+
+def send_mail(to: str, subject: str, body: str) -> None:
+    host = os.getenv("SMTP_HOST")
+    if not host:  # local testing: show the message in the server terminal
+        print(f"Email to {to}: {body}", flush=True)
+        return
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = os.environ["SMTP_USER"]
+    msg["To"] = to
+    msg.set_content(body)
+    try:
+        with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587")), timeout=15) as smtp:
+            smtp.starttls()
+            smtp.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
+            smtp.send_message(msg)
+    except (OSError, smtplib.SMTPException) as exc:
+        print(f"Email failed: {exc}", flush=True)
+        raise HTTPException(status_code=502, detail="Couldn't send the email. Try again later.") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -287,6 +406,18 @@ class AuthRequest(BaseModel):
     role: Optional[str] = "consumer"
 
 
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=1)
+    mobile_number: str = Field(min_length=4)
+    preferred_carrier: str = "DHL Express"
+    address_type: str = "Home"
+    street_address: str = Field(min_length=3)
+    building_name: str = ""
+    unit_number: str = ""
+    postal_code: str = Field(min_length=3)
+    sync_latest_order_carrier: bool = False
+
+
 class ProductOut(BaseModel):
     id: int
     name: str
@@ -296,6 +427,7 @@ class ProductOut(BaseModel):
     available: bool
     carrier: str
     images: List[str]
+    kind: str = "Other"
 
 
 class ProductInventoryUpdate(BaseModel):
@@ -309,11 +441,18 @@ class CheckoutRequest(BaseModel):
     product_id: int
     qty: int = Field(gt=0)
     address: str = Field(min_length=5)
+    address_type: str = "Home"
+    building_name: str = ""
+    unit_number: str = ""
+    postal_code: str = ""
     carrier: str
 
 
 class OrderStatusUpdate(BaseModel):
     status: str
+    carrier: Optional[str] = None
+    tracking_code: Optional[str] = None
+    tracking_note: Optional[str] = None
 
 
 class OrderOut(BaseModel):
@@ -326,8 +465,14 @@ class OrderOut(BaseModel):
     qty: int
     total: float
     address: str
+    address_type: str
+    building_name: str
+    unit_number: str
+    postal_code: str
     carrier: str
     tracking_code: str
+    tracking_note: str
+    tracking_updated_at: str
     status: str
     stripe_payment_intent_id: str
 
@@ -342,6 +487,7 @@ def serialize_product(p: Product) -> ProductOut:
         available=p.available and p.qty > 0,
         carrier=p.carrier,
         images=p.images(),
+        kind=getattr(object_session(p).get(ProductKind, p.id), "kind", "Other"),
     )
 
 
@@ -358,8 +504,14 @@ def serialize_order(o: Order) -> OrderOut:
         qty=o.qty,
         total=o.total,
         address=o.address,
+        address_type=o.address_type,
+        building_name=o.building_name,
+        unit_number=o.unit_number,
+        postal_code=o.postal_code,
         carrier=o.carrier,
         tracking_code=o.tracking_code,
+        tracking_note=o.tracking_note,
+        tracking_updated_at=o.tracking_updated_at,
         status=o.status,
         stripe_payment_intent_id=o.stripe_payment_intent_id,
     )
@@ -403,17 +555,46 @@ def on_startup() -> None:
 # ---------------------------------------------------------------------------
 # Auth Endpoints
 # ---------------------------------------------------------------------------
+class VerifyRequest(BaseModel):
+    email: str
+    password: str
+    code: str
+
+
 @app.post("/api/auth/register")
 def register(req: AuthRequest, db: Session = Depends(get_db)):
     email = req.email.strip().lower()
+    if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+", email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address")
+    if len(req.password) < 8:
+        raise HTTPException(status_code=400, detail="Password needs at least 8 characters")
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
-    role = "admin" if req.role == "admin" else "consumer"
-    user = User(email=email, password_hash=hash_password(req.password), role=role)
-    db.add(user)
+    pending = db.get(PendingSignup, email)
+    if pending and time.time() - pending.sent_at < 60:
+        raise HTTPException(status_code=429, detail="Wait a minute before asking for another code")
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    send_code(email, code)
+    db.merge(PendingSignup(email=email, password_hash=hash_password(req.password),
+                           code_hash=hash_password(code), sent_at=int(time.time()), attempts=0))
     db.commit()
-    db.refresh(user)
-    return {"access_token": create_token(user.email, user.role), "email": user.email, "role": user.role}
+    return {"verify": True}
+
+
+@app.post("/api/auth/verify")
+def verify_signup(req: VerifyRequest, db: Session = Depends(get_db)):
+    email = req.email.strip().lower()
+    pending = db.get(PendingSignup, email)
+    if not pending or time.time() - pending.sent_at > 600 or pending.attempts >= 5:
+        raise HTTPException(status_code=400, detail="Code expired. Create the account again to get a new one.")
+    pending.attempts += 1
+    db.commit()
+    if not (verify_password(req.code.strip(), pending.code_hash) and verify_password(req.password, pending.password_hash)):
+        raise HTTPException(status_code=400, detail="That code isn't right")
+    db.add(User(email=email, password_hash=pending.password_hash, role="consumer"))
+    db.delete(pending)
+    db.commit()
+    return {"access_token": create_token(email, "consumer"), "email": email, "role": "consumer"}
 
 
 @app.post("/api/auth/login")
@@ -423,6 +604,56 @@ def login(req: AuthRequest, db: Session = Depends(get_db)):
     if not user or not verify_password(req.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     return {"access_token": create_token(user.email, user.role), "email": user.email, "role": user.role}
+
+
+@app.get("/api/me/profile")
+def get_my_profile(user: User = Depends(get_current_user)):
+    return {
+        "email": user.email,
+        "role": user.role,
+        "full_name": user.full_name,
+        "mobile_number": user.mobile_number,
+        "preferred_carrier": user.preferred_carrier,
+        "address_type": user.address_type,
+        "street_address": user.street_address,
+        "building_name": user.building_name,
+        "unit_number": user.unit_number,
+        "postal_code": user.postal_code,
+    }
+
+
+@app.put("/api/me/profile")
+def update_my_profile(
+    req: ProfileUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if req.preferred_carrier not in ALLOWED_CARRIERS:
+        raise HTTPException(status_code=400, detail=f"Carrier must be one of {ALLOWED_CARRIERS}")
+    addr_type = req.address_type if req.address_type in ("Home", "Apartment", "Business") else "Home"
+
+    user.full_name = req.full_name.strip()
+    user.mobile_number = req.mobile_number.strip()
+    user.preferred_carrier = req.preferred_carrier
+    user.address_type = addr_type
+    user.street_address = req.street_address.strip()
+    user.building_name = "" if addr_type == "Home" else req.building_name.strip()
+    user.unit_number = "" if addr_type == "Home" else req.unit_number.strip()
+    user.postal_code = req.postal_code.strip().upper()
+
+    synced_order = None
+    if req.sync_latest_order_carrier:
+        latest = db.query(Order).filter(Order.user_email == user.email).order_by(Order.id.desc()).first()
+        if latest and latest.carrier != req.preferred_carrier:
+            latest.carrier = req.preferred_carrier
+            latest.tracking_code = generate_carrier_tracking_code(req.preferred_carrier)
+            latest.tracking_note = f"Carrier updated to {req.preferred_carrier}"
+            latest.tracking_updated_at = time.strftime("%Y-%m-%d %H:%M:%S")
+            synced_order = latest.order_number
+
+    db.commit()
+    db.refresh(user)
+    return {"profile": get_my_profile(user), "synced_order": synced_order}
 
 
 # ---------------------------------------------------------------------------
@@ -443,6 +674,7 @@ async def create_product(
     available: bool = Form(True),
     carrier: str = Form("DHL Express"),
     image_urls: str = Form(""),
+    kind: str = Form("Other"),
     files: List[UploadFile] = File(default=[]),
     _admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -458,7 +690,9 @@ async def create_product(
     for upload in files or []:
         if not upload.filename:
             continue
-        ext = Path(upload.filename).suffix.lower() or ".png"
+        ext = Path(upload.filename).suffix.lower()
+        if ext not in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
+            raise HTTPException(status_code=400, detail="Images must be PNG, JPG, WebP or GIF")
         safe_name = f"{uuid.uuid4().hex}{ext}"
         dest = UPLOAD_DIR / safe_name
         content = await upload.read()
@@ -483,6 +717,8 @@ async def create_product(
         images_json=json.dumps(saved_images),
     )
     db.add(product)
+    db.flush()
+    db.add(ProductKind(product_id=product.id, kind=kind if kind in TYPES else "Other"))
     db.commit()
     db.refresh(product)
     return serialize_product(product)
@@ -517,7 +753,8 @@ def update_product_inventory(
 def admin_dashboard(_admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     products = db.query(Product).all()
     orders = db.query(Order).all()
-    revenue = round(sum(o.total for o in orders), 2)
+    refunded = sum(r.order.total for r in db.query(Refund).filter(Refund.status == "Approved"))
+    revenue = round(sum(o.total for o in orders) - refunded, 2)
     active_products = sum(1 for p in products if p.available and p.qty > 0)
     return {
         "total_revenue": revenue,
@@ -543,6 +780,16 @@ def checkout_order(
     if not product or not product.available or product.qty < req.qty:
         raise HTTPException(status_code=400, detail="Product is unavailable or insufficient stock")
 
+    if STRIPE_SECRET_KEY.startswith("sk_live_"):
+        raise HTTPException(status_code=501, detail="Live payments need card confirmation, which isn't built yet")
+
+    # Reserve stock in one statement so two buyers can't take the same unit
+    reserved = db.query(Product).filter(Product.id == product.id, Product.qty >= req.qty).update(
+        {Product.qty: Product.qty - req.qty}
+    )
+    if not reserved:
+        raise HTTPException(status_code=400, detail="Not enough stock")
+
     total = round(product.price * req.qty, 2)
     amount_cents = int(round(total * 100))
 
@@ -558,11 +805,9 @@ def checkout_order(
         intent_id = f"pi_sim_{uuid.uuid4().hex[:12]}"
         client_secret = f"{intent_id}_secret_local_test"
 
-    product.qty -= req.qty
-    if product.qty == 0:
-        product.available = False
 
     order_count = db.query(Order).count() + 1
+    addr_type = req.address_type if req.address_type in ("Home", "Apartment", "Business") else "Home"
     order = Order(
         order_number=f"ORD-{1000 + order_count}",
         user_email=user.email,
@@ -570,8 +815,14 @@ def checkout_order(
         qty=req.qty,
         total=total,
         address=req.address.strip(),
+        address_type=addr_type,
+        building_name="" if addr_type == "Home" else req.building_name.strip(),
+        unit_number="" if addr_type == "Home" else req.unit_number.strip(),
+        postal_code=req.postal_code.strip().upper(),
         carrier=req.carrier,
-        tracking_code=f"TRK-{uuid.uuid4().hex[:6].upper()}",
+        tracking_code=generate_carrier_tracking_code(req.carrier),
+        tracking_note="Payment confirmed via Stripe",
+        tracking_updated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
         status="Paid",
         stripe_payment_intent_id=intent_id,
     )
@@ -610,15 +861,135 @@ def update_order_status(
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     order.status = payload.status
+    if payload.carrier is not None:
+        if payload.carrier not in ALLOWED_CARRIERS:
+            raise HTTPException(status_code=400, detail=f"Carrier must be one of {ALLOWED_CARRIERS}")
+        order.carrier = payload.carrier
+    if payload.tracking_code is not None and payload.tracking_code.strip():
+        order.tracking_code = payload.tracking_code.strip().upper()
+    if payload.tracking_note is not None:
+        order.tracking_note = payload.tracking_note.strip()
+    order.tracking_updated_at = time.strftime("%Y-%m-%d %H:%M:%S")
     db.commit()
     db.refresh(order)
     return serialize_order(order)
 
 
-@app.get("/api/track/{tracking_code}", response_model=OrderOut)
+@app.get("/api/track/{tracking_code}")
 def track_order(tracking_code: str, db: Session = Depends(get_db)):
     code = tracking_code.strip().upper()
     order = db.query(Order).filter(Order.tracking_code == code).first()
     if not order:
         raise HTTPException(status_code=404, detail="Tracking code not found")
-    return serialize_order(order)
+    # Public lookup: no email, address or payment ID
+    return serialize_order(order).model_dump(include={
+        "order_number", "product_name", "carrier", "tracking_code",
+        "status", "tracking_note", "tracking_updated_at",
+    })
+
+
+class KindUpdate(BaseModel):
+    kind: str
+
+
+class RefundRequest(BaseModel):
+    reason: str = Field(min_length=5, max_length=500)
+    image: str = photo_field()
+
+
+class RefundDecision(BaseModel):
+    status: str
+
+
+def refund_out(r: Refund) -> dict:
+    return {"id": r.id, "order_id": r.order_id, "order_number": r.order.order_number,
+            "email": r.order.user_email, "total": r.order.total, "reason": r.reason, "status": r.status,
+            "image": photo_of(r, f"refund:{r.id}")}
+
+
+def notify(to: str, subject: str, body: str) -> None:
+    try:
+        send_mail(to, subject, body)
+    except HTTPException:
+        pass  # the refund is saved even if the notice can't be sent
+
+
+@app.get("/api/config")
+def config():
+    return {"support_email": SUPPORT_EMAIL, "types": TYPES}
+
+
+@app.put("/api/admin/products/{product_id}/kind")
+def set_kind(product_id: int, req: KindUpdate, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    if req.kind not in TYPES or not db.get(Product, product_id):
+        raise HTTPException(status_code=400, detail="Unknown product or type")
+    db.merge(ProductKind(product_id=product_id, kind=req.kind))
+    db.commit()
+    return {"kind": req.kind}
+
+
+@app.post("/api/orders/{order_id}/refund")
+def request_refund(order_id: int, req: RefundRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    order = db.get(Order, order_id)
+    if not order or order.user_email != user.email:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if db.query(Refund).filter(Refund.order_id == order_id).first():
+        raise HTTPException(status_code=400, detail="A refund was already requested for this order")
+    refund = Refund(order_id=order_id, reason=req.reason.strip())
+    db.add(refund)
+    db.flush()
+    if req.image:
+        db.merge(Attachment(key=f"refund:{refund.id}", data=req.image))
+    db.commit()
+    notify(SUPPORT_EMAIL, f"Refund request {order.order_number}", f"{user.email} asked for a refund: {refund.reason}")
+    return refund_out(refund)
+
+
+@app.get("/api/me/refunds")
+def my_refunds(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return [refund_out(r) for r in db.query(Refund).all() if r.order.user_email == user.email]
+
+
+@app.get("/api/admin/refunds")
+def all_refunds(_admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return [refund_out(r) for r in db.query(Refund).order_by(Refund.id.desc())]
+
+
+@app.patch("/api/admin/refunds/{refund_id}")
+def decide_refund(refund_id: int, req: RefundDecision, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    refund = db.get(Refund, refund_id)
+    if not refund or refund.status != "Requested" or req.status not in ("Approved", "Rejected"):
+        raise HTTPException(status_code=400, detail="This refund can't be changed")
+    refund.status = req.status
+    db.commit()
+    notify(refund.order.user_email, f"Refund for {refund.order.order_number}", f"Your refund request was {req.status.lower()}.")
+    return refund_out(refund)
+
+
+class SupportRequest(BaseModel):
+    subject: str = Field(min_length=3, max_length=150)
+    message: str = Field(min_length=10, max_length=2000)
+    image: str = photo_field()
+
+
+@app.post("/api/support")
+def contact_support(req: SupportRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    recent = db.query(SupportMessage).filter(SupportMessage.email == user.email,
+                                            SupportMessage.sent_at > int(time.time()) - 3600).count()
+    if recent >= 5:
+        raise HTTPException(status_code=429, detail="Too many messages. Try again in an hour.")
+    subject = " ".join(req.subject.split())  # no line breaks in email headers
+    note = SupportMessage(email=user.email, subject=subject, message=req.message.strip(), sent_at=int(time.time()))
+    db.add(note)
+    db.flush()
+    if req.image:
+        db.merge(Attachment(key=f"support:{note.id}", data=req.image))
+    db.commit()
+    notify(SUPPORT_EMAIL, f"Support: {subject}", f"From {user.email}\n\n{req.message.strip()}")
+    return {"sent": True}
+
+
+@app.get("/api/admin/support")
+def support_inbox(_admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return [{"email": m.email, "subject": m.subject, "message": m.message, "image": photo_of(m, f"support:{m.id}")}
+            for m in db.query(SupportMessage).order_by(SupportMessage.id.desc())]
