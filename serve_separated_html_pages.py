@@ -1,0 +1,624 @@
+"""
+CommerceStack — Full Python Backend (FastAPI + SQLAlchemy + Stripe)
+
+STEP-BY-STEP SETUP & RUN INSTRUCTIONS:
+1. Create a virtual environment and install dependencies:
+     python -m venv .venv
+     source .venv/bin/activate        # On Windows: .venv\Scripts\activate
+     pip install fastapi uvicorn sqlalchemy pydantic stripe python-multipart
+
+2. Set environment variables (optional for local testing):
+     export STRIPE_SECRET_KEY="sk_test_your_key_here"
+     export JWT_SECRET="change-this-in-production"
+
+3. Run the server:
+     uvicorn app:app --reload --port 8000
+
+4. Open interactive API docs:
+     http://127.0.0.1:8000/docs
+
+FEATURES INCLUDED:
+- Consumer & Admin login (HMAC-SHA256 signed bearer tokens + role checks)
+- Admin Portal:
+    * Create products with price, description, qty, availability, delivery carrier, and MULTIPLE images
+      (supports multipart file upload to ./uploads/ AND/OR image URLs)
+    * Edit existing product qty & availability
+    * Dashboard KPIs (revenue, active products, orders)
+    * Update order shipment status (Paid -> Packed -> In Transit -> Out for Delivery -> Delivered)
+- Consumer Storefront:
+    * View products with multi-image galleries
+    * Checkout with Stripe PaymentIntent (gracefully falls back to simulated test intent if no key is set)
+    * Delivery address + delivery company selection + automatic stock deduction
+- My Account & Tracking:
+    * View user orders with tracking codes, carrier, address, and status
+    * Public/authenticated tracking lookup by tracking code
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+from typing import List, Optional
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy.orm import Session, declarative_base, relationship, sessionmaker
+
+try:
+    import stripe
+except ImportError:  # pragma: no cover
+    stripe = None
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent
+UPLOAD_DIR = BASE_DIR / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'commerce.db'}")
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
+
+if stripe and STRIPE_SECRET_KEY:
+    stripe.api_key = STRIPE_SECRET_KEY
+
+STATUS_STEPS = ["Paid", "Packed", "In Transit", "Out for Delivery", "Delivered"]
+ALLOWED_CARRIERS = ["DHL Express", "FedEx Priority", "UPS Ground"]
+
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+
+# ---------------------------------------------------------------------------
+# Database Models
+# ---------------------------------------------------------------------------
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)
+    password_hash = Column(String, nullable=False)
+    role = Column(String, default="consumer", nullable=False)  # "consumer" | "admin"
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    description = Column(Text, default="", nullable=False)
+    price = Column(Float, nullable=False)
+    qty = Column(Integer, default=0, nullable=False)
+    available = Column(Boolean, default=True, nullable=False)
+    carrier = Column(String, default="DHL Express", nullable=False)
+    images_json = Column(Text, default="[]", nullable=False)
+
+    orders = relationship("Order", back_populates="product")
+
+    def images(self) -> List[str]:
+        try:
+            data = json.loads(self.images_json or "[]")
+            return [str(x) for x in data if x]
+        except Exception:
+            return []
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id = Column(Integer, primary_key=True, index=True)
+    order_number = Column(String, unique=True, index=True, nullable=False)
+    user_email = Column(String, index=True, nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    qty = Column(Integer, nullable=False)
+    total = Column(Float, nullable=False)
+    address = Column(String, nullable=False)
+    carrier = Column(String, nullable=False)
+    tracking_code = Column(String, unique=True, index=True, nullable=False)
+    status = Column(String, default="Paid", nullable=False)
+    stripe_payment_intent_id = Column(String, default="", nullable=False)
+
+    product = relationship("Product", back_populates="orders")
+
+
+Base.metadata.create_all(bind=engine)
+
+
+# ---------------------------------------------------------------------------
+# Auth & Password Helpers (stdlib only, no extra passlib/bcrypt issues)
+# ---------------------------------------------------------------------------
+def hash_password(password: str) -> str:
+    salt = uuid.uuid4().hex
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return f"{salt}${digest}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        salt, digest = stored.split("$", 1)
+    except ValueError:
+        return False
+    check = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return hmac.compare_digest(check, digest)
+
+
+def create_token(email: str, role: str, ttl_seconds: int = 86_400) -> str:
+    payload = {"sub": email, "role": role, "exp": int(time.time()) + ttl_seconds}
+    body = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8").rstrip("=")
+    sig = hmac.new(JWT_SECRET.encode("utf-8"), body.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{body}.{sig}"
+
+
+def decode_token(token: str) -> dict:
+    try:
+        body, sig = token.split(".", 1)
+        expected = hmac.new(JWT_SECRET.encode("utf-8"), body.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            raise ValueError("Invalid signature")
+        padded = body + "=" * (-len(body) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8"))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            raise ValueError("Token expired")
+        return payload
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def get_current_user(authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)) -> User:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer token")
+    token = authorization.split(" ", 1)[1].strip()
+    payload = decode_token(token)
+    user = db.query(User).filter(User.email == payload["sub"]).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin privileges required")
+    return user
+
+
+# ---------------------------------------------------------------------------
+# Seed Demo Data
+# ---------------------------------------------------------------------------
+def seed_database() -> None:
+    db = SessionLocal()
+    try:
+        if not db.query(User).filter(User.email == "admin@commercestack.dev").first():
+            db.add(
+                User(
+                    email="admin@commercestack.dev",
+                    password_hash=hash_password("admin123"),
+                    role="admin",
+                )
+            )
+        if not db.query(User).filter(User.email == "alex@example.com").first():
+            db.add(
+                User(
+                    email="alex@example.com",
+                    password_hash=hash_password("consumer123"),
+                    role="consumer",
+                )
+            )
+
+        if db.query(Product).count() == 0:
+            demo_products = [
+                Product(
+                    name="Mechanical Keychron Keyboard",
+                    description="Hot-swappable wireless mechanical keyboard with aluminum frame.",
+                    price=129.0,
+                    qty=12,
+                    available=True,
+                    carrier="DHL Express",
+                    images_json=json.dumps([
+                        "https://placehold.co/600x400/eef2ff/3730a3?text=Keyboard+Front",
+                        "https://placehold.co/600x400/dbeafe/1e40af?text=Keyboard+Angle",
+                    ]),
+                ),
+                Product(
+                    name="Noise-Cancelling Studio Headphones",
+                    description="Low-latency over-ear headphones with 40-hour battery life.",
+                    price=249.0,
+                    qty=7,
+                    available=True,
+                    carrier="FedEx Priority",
+                    images_json=json.dumps([
+                        "https://placehold.co/600x400/ecfeff/0e7490?text=Headphones+Side",
+                        "https://placehold.co/600x400/cffafe/155e75?text=Ear+Cushions",
+                    ]),
+                ),
+            ]
+            db.add_all(demo_products)
+            db.flush()
+
+            first_product = demo_products[0]
+            if db.query(Order).count() == 0:
+                db.add(
+                    Order(
+                        order_number="ORD-1001",
+                        user_email="alex@example.com",
+                        product_id=first_product.id,
+                        qty=1,
+                        total=129.0,
+                        address="742 Evergreen Terrace, Saanich, BC",
+                        carrier="DHL Express",
+                        tracking_code="TRK-90412",
+                        status="In Transit",
+                        stripe_payment_intent_id="pi_sim_demo_1001",
+                    )
+                )
+        db.commit()
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# Pydantic Schemas
+# ---------------------------------------------------------------------------
+class AuthRequest(BaseModel):
+    email: str
+    password: str
+    role: Optional[str] = "consumer"
+
+
+class ProductOut(BaseModel):
+    id: int
+    name: str
+    description: str
+    price: float
+    qty: int
+    available: bool
+    carrier: str
+    images: List[str]
+
+
+class ProductInventoryUpdate(BaseModel):
+    qty: int = Field(ge=0)
+    available: Optional[bool] = None
+    carrier: Optional[str] = None
+    price: Optional[float] = Field(default=None, gt=0)
+
+
+class CheckoutRequest(BaseModel):
+    product_id: int
+    qty: int = Field(gt=0)
+    address: str = Field(min_length=5)
+    carrier: str
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str
+
+
+class OrderOut(BaseModel):
+    id: int
+    order_number: str
+    user_email: str
+    product_id: int
+    product_name: str
+    product_images: List[str]
+    qty: int
+    total: float
+    address: str
+    carrier: str
+    tracking_code: str
+    status: str
+    stripe_payment_intent_id: str
+
+
+def serialize_product(p: Product) -> ProductOut:
+    return ProductOut(
+        id=p.id,
+        name=p.name,
+        description=p.description,
+        price=p.price,
+        qty=p.qty,
+        available=p.available and p.qty > 0,
+        carrier=p.carrier,
+        images=p.images(),
+    )
+
+
+def serialize_order(o: Order) -> OrderOut:
+    imgs = o.product.images() if o.product else []
+    name = o.product.name if o.product else "Product"
+    return OrderOut(
+        id=o.id,
+        order_number=o.order_number,
+        user_email=o.user_email,
+        product_id=o.product_id,
+        product_name=name,
+        product_images=imgs,
+        qty=o.qty,
+        total=o.total,
+        address=o.address,
+        carrier=o.carrier,
+        tracking_code=o.tracking_code,
+        status=o.status,
+        stripe_payment_intent_id=o.stripe_payment_intent_id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# FastAPI App
+# ---------------------------------------------------------------------------
+app = FastAPI(title="CommerceStack API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
+
+@app.get("/")
+@app.get("/consumer.html")
+def serve_consumer_page():
+    return FileResponse(BASE_DIR / "consumer.html")
+
+
+@app.get("/tracking.html")
+def serve_tracking_page():
+    return FileResponse(BASE_DIR / "tracking.html")
+
+
+@app.get("/admin.html")
+def serve_admin_page():
+    return FileResponse(BASE_DIR / "admin.html")
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    seed_database()
+
+
+# ---------------------------------------------------------------------------
+# Auth Endpoints
+# ---------------------------------------------------------------------------
+@app.post("/api/auth/register")
+def register(req: AuthRequest, db: Session = Depends(get_db)):
+    email = req.email.strip().lower()
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=400, detail="Email already registered")
+    role = "admin" if req.role == "admin" else "consumer"
+    user = User(email=email, password_hash=hash_password(req.password), role=role)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {"access_token": create_token(user.email, user.role), "email": user.email, "role": user.role}
+
+
+@app.post("/api/auth/login")
+def login(req: AuthRequest, db: Session = Depends(get_db)):
+    email = req.email.strip().lower()
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not verify_password(req.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    return {"access_token": create_token(user.email, user.role), "email": user.email, "role": user.role}
+
+
+# ---------------------------------------------------------------------------
+# Product & Admin Portal Endpoints
+# ---------------------------------------------------------------------------
+@app.get("/api/products", response_model=List[ProductOut])
+def list_products(db: Session = Depends(get_db)):
+    products = db.query(Product).order_by(Product.id.desc()).all()
+    return [serialize_product(p) for p in products]
+
+
+@app.post("/api/admin/products", response_model=ProductOut)
+async def create_product(
+    name: str = Form(...),
+    description: str = Form(""),
+    price: float = Form(...),
+    qty: int = Form(...),
+    available: bool = Form(True),
+    carrier: str = Form("DHL Express"),
+    image_urls: str = Form(""),
+    files: List[UploadFile] = File(default=[]),
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if price <= 0:
+        raise HTTPException(status_code=400, detail="Price must be greater than 0")
+    if qty < 0:
+        raise HTTPException(status_code=400, detail="Quantity cannot be negative")
+    if carrier not in ALLOWED_CARRIERS:
+        raise HTTPException(status_code=400, detail=f"Carrier must be one of {ALLOWED_CARRIERS}")
+
+    saved_images: List[str] = []
+    for upload in files or []:
+        if not upload.filename:
+            continue
+        ext = Path(upload.filename).suffix.lower() or ".png"
+        safe_name = f"{uuid.uuid4().hex}{ext}"
+        dest = UPLOAD_DIR / safe_name
+        content = await upload.read()
+        dest.write_bytes(content)
+        saved_images.append(f"/uploads/{safe_name}")
+
+    for raw_url in (image_urls or "").split(","):
+        cleaned = raw_url.strip()
+        if cleaned:
+            saved_images.append(cleaned)
+
+    if not saved_images:
+        saved_images.append(f"https://placehold.co/600x400/eef2ff/3730a3?text={name.replace(' ', '+')}")
+
+    product = Product(
+        name=name.strip(),
+        description=description.strip(),
+        price=round(price, 2),
+        qty=qty,
+        available=bool(available) and qty > 0,
+        carrier=carrier,
+        images_json=json.dumps(saved_images),
+    )
+    db.add(product)
+    db.commit()
+    db.refresh(product)
+    return serialize_product(product)
+
+
+@app.patch("/api/admin/products/{product_id}", response_model=ProductOut)
+def update_product_inventory(
+    product_id: int,
+    payload: ProductInventoryUpdate,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    product.qty = payload.qty
+    if payload.price is not None:
+        product.price = round(payload.price, 2)
+    if payload.carrier is not None:
+        if payload.carrier not in ALLOWED_CARRIERS:
+            raise HTTPException(status_code=400, detail=f"Carrier must be one of {ALLOWED_CARRIERS}")
+        product.carrier = payload.carrier
+    product.available = (payload.available if payload.available is not None else True) and payload.qty > 0
+
+    db.commit()
+    db.refresh(product)
+    return serialize_product(product)
+
+
+@app.get("/api/admin/dashboard")
+def admin_dashboard(_admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    products = db.query(Product).all()
+    orders = db.query(Order).all()
+    revenue = round(sum(o.total for o in orders), 2)
+    active_products = sum(1 for p in products if p.available and p.qty > 0)
+    return {
+        "total_revenue": revenue,
+        "active_products": active_products,
+        "total_products": len(products),
+        "total_orders": len(orders),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Checkout, Account & Tracking Endpoints
+# ---------------------------------------------------------------------------
+@app.post("/api/orders/checkout")
+def checkout_order(
+    req: CheckoutRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if req.carrier not in ALLOWED_CARRIERS:
+        raise HTTPException(status_code=400, detail=f"Carrier must be one of {ALLOWED_CARRIERS}")
+
+    product = db.query(Product).filter(Product.id == req.product_id).first()
+    if not product or not product.available or product.qty < req.qty:
+        raise HTTPException(status_code=400, detail="Product is unavailable or insufficient stock")
+
+    total = round(product.price * req.qty, 2)
+    amount_cents = int(round(total * 100))
+
+    if stripe and STRIPE_SECRET_KEY:
+        intent = stripe.PaymentIntent.create(
+            amount=amount_cents,
+            currency="usd",
+            metadata={"user_email": user.email, "product_id": str(product.id), "qty": str(req.qty)},
+        )
+        intent_id = intent.id
+        client_secret = intent.client_secret
+    else:
+        intent_id = f"pi_sim_{uuid.uuid4().hex[:12]}"
+        client_secret = f"{intent_id}_secret_local_test"
+
+    product.qty -= req.qty
+    if product.qty == 0:
+        product.available = False
+
+    order_count = db.query(Order).count() + 1
+    order = Order(
+        order_number=f"ORD-{1000 + order_count}",
+        user_email=user.email,
+        product_id=product.id,
+        qty=req.qty,
+        total=total,
+        address=req.address.strip(),
+        carrier=req.carrier,
+        tracking_code=f"TRK-{uuid.uuid4().hex[:6].upper()}",
+        status="Paid",
+        stripe_payment_intent_id=intent_id,
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    return {
+        "order": serialize_order(order),
+        "stripe_client_secret": client_secret,
+    }
+
+
+@app.get("/api/me/orders", response_model=List[OrderOut])
+def my_orders(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    orders = db.query(Order).filter(Order.user_email == user.email).order_by(Order.id.desc()).all()
+    return [serialize_order(o) for o in orders]
+
+
+@app.get("/api/admin/orders", response_model=List[OrderOut])
+def admin_orders(_admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    orders = db.query(Order).order_by(Order.id.desc()).all()
+    return [serialize_order(o) for o in orders]
+
+
+@app.patch("/api/admin/orders/{order_id}/status", response_model=OrderOut)
+def update_order_status(
+    order_id: int,
+    payload: OrderStatusUpdate,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if payload.status not in STATUS_STEPS:
+        raise HTTPException(status_code=400, detail=f"Status must be one of {STATUS_STEPS}")
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    order.status = payload.status
+    db.commit()
+    db.refresh(order)
+    return serialize_order(order)
+
+
+@app.get("/api/track/{tracking_code}", response_model=OrderOut)
+def track_order(tracking_code: str, db: Session = Depends(get_db)):
+    code = tracking_code.strip().upper()
+    order = db.query(Order).filter(Order.tracking_code == code).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Tracking code not found")
+    return serialize_order(order)

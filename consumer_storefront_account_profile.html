@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CommerceStack — Consumer Storefront & Profile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <!-- Shared Consumer Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="/consumer.html" class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-sm">CS</div>
+        <div>
+          <span class="font-bold text-slate-900 tracking-tight">CommerceStack</span>
+          <span class="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">Consumer</span>
+        </div>
+      </a>
+
+      <nav class="flex items-center gap-2 sm:gap-5 text-sm">
+        <button onclick="switchSection('store')" id="nav-store" class="py-5 border-b-2 border-indigo-600 text-indigo-600 font-semibold">Storefront</button>
+        <button onclick="switchSection('orders')" id="nav-orders" class="py-5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">My Orders</button>
+        <button onclick="switchSection('profile')" id="nav-profile" class="py-5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">Update Profile</button>
+        <a href="/tracking.html" class="py-5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">Tracking</a>
+        <a href="/admin.html" class="py-5 border-b-2 border-transparent text-slate-600 hover:text-slate-900">Admin</a>
+      </nav>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="user-badge" class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700"></span>
+        <button onclick="openAuthModal()" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-900 text-white hover:bg-slate-800">Sign In</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <!-- Storefront Section -->
+    <section id="section-store" class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">Consumer Storefront</h1>
+          <p class="text-sm text-slate-600 mt-1">Inspect multi-angle product images, choose a delivery carrier, and check out with Stripe.</p>
+        </div>
+        <input id="search-input" type="text" placeholder="Search products..." oninput="renderStore()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm w-full sm:w-64" />
+      </div>
+      <div id="product-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </section>
+
+    <!-- Orders Section -->
+    <section id="section-orders" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">My Orders & Tracking Codes</h2>
+          <p id="orders-subtitle" class="text-sm text-slate-600 mt-1">Track shipment milestones and open live tracking.</p>
+        </div>
+        <a href="/tracking.html" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 text-center">Open Tracking Page</a>
+      </div>
+      <div id="orders-list" class="space-y-4"></div>
+    </section>
+
+    <!-- Update Profile Section -->
+    <section id="section-profile" class="hidden max-w-2xl">
+      <form onsubmit="saveProfile(event)" class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Update Profile</h2>
+          <p class="text-sm text-slate-600 mt-1">Save your default delivery address, contact details, and preferred carrier.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
+            <input id="prof-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Phone Number</label>
+            <input id="prof-phone" type="tel" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Email Address</label>
+          <input id="prof-email" type="email" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Default Delivery Address</label>
+          <input id="prof-address" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Preferred Delivery Company</label>
+          <select id="prof-carrier" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="DHL Express">DHL Express</option>
+            <option value="FedEx Priority">FedEx Priority</option>
+            <option value="UPS Ground">UPS Ground</option>
+          </select>
+        </div>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Save Profile</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Checkout Modal -->
+  <div id="checkout-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Stripe Checkout</h3>
+        <button onclick="closeCheckout()" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+      </div>
+      <div id="checkout-summary" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200"></div>
+      <form onsubmit="submitOrder(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Quantity</label>
+          <input id="c-qty" type="number" min="1" value="1" oninput="updateTotal()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Delivery Address</label>
+          <input id="c-address" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Delivery Company</label>
+          <select id="c-carrier" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="DHL Express">DHL Express</option>
+            <option value="FedEx Priority">FedEx Priority</option>
+            <option value="UPS Ground">UPS Ground</option>
+          </select>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t text-sm font-semibold">
+          <span>Total (Stripe Test)</span>
+          <span id="c-total">$0.00</span>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Pay with Stripe</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Consumer Sign In</h3>
+        <button onclick="closeAuthModal()" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+      </div>
+      <form onsubmit="signIn(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Email</label>
+          <input id="auth-email" type="email" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800">Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-slate-900 text-white text-sm shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEY = 'commercestack_shared_state_v1';
+    const STATUS_STEPS = ['Paid', 'Packed', 'In Transit', 'Out for Delivery', 'Delivered'];
+
+    const defaultState = {
+      profile: {
+        name: 'Alex Rivera',
+        phone: '+1 (250) 555-0194',
+        email: 'alex@example.com',
+        address: '742 Evergreen Terrace, Saanich, BC',
+        carrier: 'DHL Express'
+      },
+      products: [
+        {
+          id: 1,
+          name: 'Mechanical Keychron Keyboard',
+          price: 129.0,
+          qty: 12,
+          available: true,
+          carrier: 'DHL Express',
+          description: 'Hot-swappable wireless mechanical keyboard with aluminum frame.',
+          images: [
+            'https://placehold.co/600x400/eef2ff/3730a3?text=Keyboard+Front',
+            'https://placehold.co/600x400/dbeafe/1e40af?text=Keyboard+Angle'
+          ]
+        },
+        {
+          id: 2,
+          name: 'Noise-Cancelling Studio Headphones',
+          price: 249.0,
+          qty: 7,
+          available: true,
+          carrier: 'FedEx Priority',
+          description: 'Low-latency over-ear headphones with 40-hour battery life.',
+          images: [
+            'https://placehold.co/600x400/ecfeff/0e7490?text=Headphones+Side',
+            'https://placehold.co/600x400/cffafe/155e75?text=Ear+Cushions'
+          ]
+        }
+      ],
+      orders: [
+        {
+          id: 'ORD-1001',
+          tracking_code: 'TRK-90412',
+          customer: 'alex@example.com',
+          product_id: 1,
+          product_name: 'Mechanical Keychron Keyboard',
+          image_url: 'https://placehold.co/600x400/eef2ff/3730a3?text=Keyboard+Front',
+          qty: 1,
+          total: 129.0,
+          carrier: 'DHL Express',
+          address: '742 Evergreen Terrace, Saanich, BC',
+          status: 'In Transit'
+        }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return { ...structuredClone(defaultState), ...parsed, profile: { ...defaultState.profile, ...(parsed.profile || {}) } };
+      } catch {
+        return structuredClone(defaultState);
+      }
+    }
+
+    let state = loadState();
+    let checkoutProductId = null;
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function switchSection(name) {
+      ['store', 'orders', 'profile'].forEach((sec) => {
+        document.getElementById(`section-${sec}`).classList.toggle('hidden', sec !== name);
+        const btn = document.getElementById(`nav-${sec}`);
+        const active = sec === name;
+        btn.classList.toggle('border-indigo-600', active);
+        btn.classList.toggle('text-indigo-600', active);
+        btn.classList.toggle('font-semibold', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-600', !active);
+      });
+      if (name === 'orders') renderOrders();
+      if (name === 'profile') fillProfileForm();
+    }
+
+    function swapImage(productId, idx) {
+      const p = state.products.find((x) => x.id === productId);
+      if (!p || !p.images?.length) return;
+      const img = document.getElementById(`img-${productId}`);
+      if (img) img.src = p.images[idx];
+      document.querySelectorAll(`[data-thumb="${productId}"]`).forEach((btn, i) => {
+        btn.classList.toggle('ring-2', i === idx);
+        btn.classList.toggle('ring-indigo-600', i === idx);
+      });
+    }
+
+    function renderStore() {
+      const q = (document.getElementById('search-input').value || '').toLowerCase();
+      const items = state.products.filter((p) => p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q));
+      document.getElementById('product-grid').innerHTML = items.map((p) => {
+        const imgs = p.images?.length ? p.images : ['https://placehold.co/600x400/e2e8f0/334155?text=Product'];
+        const canBuy = p.available && p.qty > 0;
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
+            <img id="img-${p.id}" src="${imgs[0]}" alt="${p.name}" class="w-full h-44 object-cover bg-slate-100" />
+            ${imgs.length > 1 ? `
+              <div class="px-4 pt-2.5 flex gap-2 overflow-x-auto">
+                ${imgs.map((src, i) => `
+                  <button type="button" data-thumb="${p.id}" onclick="swapImage(${p.id}, ${i})" class="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shrink-0 ${i === 0 ? 'ring-2 ring-indigo-600' : 'opacity-75 hover:opacity-100'}">
+                    <img src="${src}" class="w-full h-full object-cover" />
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="font-bold text-slate-900">${p.name}</h3>
+                  <span class="font-bold text-indigo-600">$${Number(p.price).toFixed(2)}</span>
+                </div>
+                <p class="text-sm text-slate-600 mt-1">${p.description}</p>
+                <div class="mt-3 flex gap-2 text-xs">
+                  <span class="px-2 py-0.5 rounded-full ${canBuy ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${canBuy ? `${p.qty} in stock` : 'Out of stock'}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${p.carrier}</span>
+                </div>
+              </div>
+              <button ${canBuy ? '' : 'disabled'} onclick="openCheckout(${p.id})" class="w-full py-2.5 rounded-xl text-sm font-semibold ${canBuy ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}">
+                ${canBuy ? 'Buy with Stripe' : 'Unavailable'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openCheckout(productId) {
+      const p = state.products.find((x) => x.id === productId);
+      if (!p) return;
+      checkoutProductId = productId;
+      document.getElementById('c-qty').max = p.qty;
+      document.getElementById('c-qty').value = 1;
+      document.getElementById('c-address').value = state.profile.address || '';
+      document.getElementById('c-carrier').value = state.profile.carrier || p.carrier;
+      const img = (p.images && p.images[0]) || 'https://placehold.co/600x400/e2e8f0/334155?text=Product';
+      document.getElementById('checkout-summary').innerHTML = `
+        <img src="${img}" class="w-14 h-14 rounded-lg object-cover" />
+        <div class="text-sm">
+          <div class="font-semibold">${p.name}</div>
+          <div class="text-slate-500">$${Number(p.price).toFixed(2)} &middot; ${p.qty} left</div>
+        </div>
+      `;
+      updateTotal();
+      document.getElementById('checkout-modal').classList.remove('hidden');
+    }
+
+    function closeCheckout() {
+      document.getElementById('checkout-modal').classList.add('hidden');
+    }
+
+    function updateTotal() {
+      const p = state.products.find((x) => x.id === checkoutProductId);
+      const qty = Math.max(1, parseInt(document.getElementById('c-qty').value || '1', 10));
+      document.getElementById('c-total').textContent = p ? `$${(p.price * qty).toFixed(2)}` : '$0.00';
+    }
+
+    function submitOrder(e) {
+      e.preventDefault();
+      const p = state.products.find((x) => x.id === checkoutProductId);
+      const qty = Math.max(1, parseInt(document.getElementById('c-qty').value || '1', 10));
+      if (!p || !p.available || p.qty < qty) return showToast('Insufficient stock');
+
+      p.qty -= qty;
+      if (p.qty === 0) p.available = false;
+
+      const tracking = 'TRK-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+      state.orders.unshift({
+        id: 'ORD-' + (1000 + state.orders.length + 1),
+        tracking_code: tracking,
+        customer: state.profile.email,
+        product_id: p.id,
+        product_name: p.name,
+        image_url: (p.images && p.images[0]) || 'https://placehold.co/600x400/e2e8f0/334155?text=Product',
+        qty,
+        total: Number((p.price * qty).toFixed(2)),
+        carrier: document.getElementById('c-carrier').value,
+        address: document.getElementById('c-address').value.trim(),
+        status: 'Paid'
+      });
+      saveState();
+      closeCheckout();
+      renderStore();
+      renderOrders();
+      switchSection('orders');
+      showToast('Paid! Tracking code: ' + tracking);
+    }
+
+    function renderOrders() {
+      const mine = state.orders.filter((o) => o.customer === state.profile.email);
+      document.getElementById('orders-subtitle').textContent = `${state.profile.name} (${state.profile.email}) · ${mine.length} order(s)`;
+      document.getElementById('orders-list').innerHTML = mine.length ? mine.map((o) => {
+        const idx = Math.max(0, STATUS_STEPS.indexOf(o.status));
+        const pct = Math.round(((idx + 1) / STATUS_STEPS.length) * 100);
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-4">
+                <img src="${o.image_url}" class="w-16 h-16 rounded-xl object-cover bg-slate-100" />
+                <div>
+                  <div class="font-bold">${o.product_name} &times; ${o.qty}</div>
+                  <div class="text-xs text-slate-500">${o.id} &middot; ${o.carrier} &middot; $${Number(o.total).toFixed(2)}</div>
+                  <div class="text-xs text-slate-500">Deliver to: ${o.address}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">${o.status}</span>
+                <a href="/tracking.html?code=${encodeURIComponent(o.tracking_code)}" class="px-3 py-1 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-800">${o.tracking_code}</a>
+              </div>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div class="bg-indigo-600 h-2" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No orders yet.</div>';
+    }
+
+    function fillProfileForm() {
+      document.getElementById('prof-name').value = state.profile.name || '';
+      document.getElementById('prof-phone').value = state.profile.phone || '';
+      document.getElementById('prof-email').value = state.profile.email || '';
+      document.getElementById('prof-address').value = state.profile.address || '';
+      document.getElementById('prof-carrier').value = state.profile.carrier || 'DHL Express';
+    }
+
+    function saveProfile(e) {
+      e.preventDefault();
+      state.profile = {
+        name: document.getElementById('prof-name').value.trim(),
+        phone: document.getElementById('prof-phone').value.trim(),
+        email: document.getElementById('prof-email').value.trim(),
+        address: document.getElementById('prof-address').value.trim(),
+        carrier: document.getElementById('prof-carrier').value
+      };
+      saveState();
+      renderBadge();
+      renderOrders();
+      showToast('Profile updated');
+    }
+
+    function openAuthModal() {
+      document.getElementById('auth-email').value = state.profile.email;
+      document.getElementById('auth-modal').classList.remove('hidden');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+
+    function signIn(e) {
+      e.preventDefault();
+      state.profile.email = document.getElementById('auth-email').value.trim();
+      saveState();
+      closeAuthModal();
+      renderBadge();
+      renderOrders();
+      showToast('Signed in as ' + state.profile.email);
+    }
+
+    function renderBadge() {
+      document.getElementById('user-badge').textContent = state.profile.email;
+    }
+
+    renderBadge();
+    renderStore();
+    renderOrders();
+    fillProfileForm();
+  </script>
+</body>
+</html>
