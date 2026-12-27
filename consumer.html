@@ -165,12 +165,12 @@ input,select,textarea{background:#0b102099;border-radius:14px}
 @media(prefers-reduced-motion:reduce){body::before,header,.item,.order,.item::before,.order::before,h1{animation:none!important}}
 /* smaller product photos */
 .grid{grid-template-columns:repeat(auto-fill,minmax(220px,250px));justify-content:center}
-.item .shot img{aspect-ratio:auto;height:170px;object-fit:contain}
-.item video{display:block;width:100%;max-height:220px;border-radius:8px;background:#000;margin-top:10px}
+.item .shot img,.item .shot video{flex:0 0 100%;min-width:0;width:100%;height:170px;object-fit:contain;background:#000}
 /* photo popup */
 .shot{cursor:pointer}
 dialog#zoom{width:min(820px,94vw);padding:16px;text-align:center}
-#big{display:block;width:100%;height:min(70vh,640px);object-fit:contain;margin-bottom:12px}
+#big,#bigVideo{display:block;width:100%;height:min(70vh,640px);object-fit:contain;margin-bottom:12px}
+#bigVideo[hidden],#big[hidden]{display:none}
 /* mobile layout */
 @media(max-width:600px){
 body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
@@ -184,7 +184,7 @@ h1{font-size:36px}
 .item h3{font-size:19px}.price{font-size:20px}
 .item .row{flex-direction:column;gap:2px}
 .item .mute{display:none}
-.item .shot img{height:120px}
+.item .shot img,.item .shot video{height:120px}
 .item button{padding:10px 6px}
 input,select,textarea{font-size:16px}
 .route{grid-template-columns:1fr;text-align:left;gap:6px}
@@ -210,6 +210,7 @@ input,select,textarea{font-size:16px}
 <dialog id="dlg"></dialog>
 <dialog id="zoom" aria-label="Product photo">
   <img id="big" src="data:," alt="">
+  <video id="bigVideo" controls preload="metadata" hidden></video>
   <div><button type="button" id="prev">Previous</button> <button type="button" id="shut">Close</button> <button type="button" id="next">Next</button></div>
 </dialog>
 <div id="toast" role="status"></div>
@@ -369,9 +370,8 @@ const views = {
     const [list, cfg] = await Promise.all([api('/products'), api('/config')]);
     products = list; support = cfg.support_email; types = cfg.types;
     return ['Shop', `<div class="tools"><input id="q" type="search" placeholder="Search products" aria-label="Search products"><select id="kind" aria-label="Product type"><option value="">All types</option>${types.map(t => `<option>${t}</option>`).join('')}</select></div><p id="none" hidden>No products match.</p><div class="grid">${products.map(p => `<article class="item" data-kind="${esc(p.kind)}" data-text="${esc((p.name + ' ' + p.description).toLowerCase())}">
-      <div class="shot" data-i="0"><div class="track">${p.images.map((src,i) => `<img src="${esc(mediaUrl(src))}" alt="${esc(p.name)}, photo ${i+1}">`).join('')}</div></div>
-      ${p.images.length > 1 ? `<div class="dots">${p.images.map((s,i) => `<button type="button" data-slide="${i}" aria-label="Show photo ${i+1}" ${i ? '' : 'aria-current="true"'}></button>`).join('')}</div>` : ''}
-      ${p.video_url ? `<video src="${esc(mediaUrl(p.video_url))}" controls preload="metadata" aria-label="${esc(p.name)} video"></video>` : ''}
+      <div class="shot" data-i="0"><div class="track">${p.images.map((src,i) => `<img src="${esc(mediaUrl(src))}" alt="${esc(p.name)}, photo ${i+1}">`).join('')}${p.video_url ? `<video src="${esc(mediaUrl(p.video_url))}" controls preload="metadata" aria-label="${esc(p.name)} video"></video>` : ''}</div></div>
+      ${p.images.length + (p.video_url ? 1 : 0) > 1 ? `<div class="dots">${p.images.map((s,i) => `<button type="button" data-slide="${i}" aria-label="Show photo ${i+1}" ${i ? '' : 'aria-current="true"'}></button>`).join('')}${p.video_url ? `<button type="button" data-slide="${p.images.length}" aria-label="Show video" ${p.images.length ? '' : 'aria-current="true"'}></button>` : ''}</div>` : ''}
       <div class="row"><h3>${esc(p.name)}</h3><span class="price">${money(p.price)}</span></div>
       <p class="mute">${esc(p.description)}</p>
       <p>${p.available ? `${p.qty} in stock, ships by ${esc(p.carrier)}` : 'Out of stock'}</p>
@@ -420,7 +420,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'auth') token ? (setToken(null), cart = {}, saveCart(), show('shop')) : signIn();
 });
 function slide(card, i){
-  const shot = card.querySelector('.shot'), n = shot.querySelectorAll('img').length;
+  const shot = card.querySelector('.shot'), n = shot.querySelectorAll('img,video').length;
   i %= n; shot.dataset.i = i;
   shot.firstElementChild.style.translate = `-${i * 100}%`;
   card.querySelectorAll('[data-slide]').forEach((b,j) => b.toggleAttribute('aria-current', i === j));
@@ -434,22 +434,26 @@ document.addEventListener('change', e => {
   cart[id] = Math.max(1, Math.min(+e.target.max, Math.floor(+e.target.value) || 1)); saveCart(); render();
 });
 saveCart();
-let photos = [], at = 0;
-function showPhoto(i){
-  at = (i + photos.length) % photos.length;
-  $('#big').src = photos[at].src; $('#big').alt = photos[at].alt;
-  $('#prev').hidden = $('#next').hidden = photos.length < 2;
+let media = [], at = 0;
+function showMedia(i){
+  at = (i + media.length) % media.length;
+  const item = media[at], video = item.tagName === 'VIDEO';
+  $('#big').hidden = video; $('#bigVideo').hidden = !video;
+  if (video) { $('#bigVideo').src = item.src; $('#bigVideo').load(); }
+  else { $('#big').src = item.src; $('#big').alt = item.alt; }
+  $('#prev').hidden = $('#next').hidden = media.length < 2;
 }
 document.addEventListener('click', e => {
   const shot = e.target.closest('.shot'); if (!shot) return;
-  photos = [...shot.querySelectorAll('img')];
-  showPhoto(+shot.dataset.i); $('#zoom').showModal();
+  if (e.target.tagName === 'VIDEO') return;
+  media = [...shot.querySelectorAll('img,video')];
+  showMedia(+shot.dataset.i); $('#zoom').showModal();
 });
-$('#prev').onclick = () => showPhoto(at - 1);
-$('#next').onclick = () => showPhoto(at + 1);
+$('#prev').onclick = () => showMedia(at - 1);
+$('#next').onclick = () => showMedia(at + 1);
 $('#shut').onclick = () => $('#zoom').close();
 $('#zoom').onclick = e => { if (e.target.id === 'zoom') $('#zoom').close(); };  // click outside
-$('#zoom').onkeydown = e => { if (e.key === 'ArrowLeft') showPhoto(at - 1); if (e.key === 'ArrowRight') showPhoto(at + 1); };
+$('#zoom').onkeydown = e => { if (e.key === 'ArrowLeft') showMedia(at - 1); if (e.key === 'ArrowRight') showMedia(at + 1); };
 setToken(token); render();
 </script>
 </body>
