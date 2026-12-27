@@ -55,7 +55,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import Session, object_session, declarative_base, relationship, sessionmaker
 
 try:
@@ -139,6 +139,7 @@ class Product(Base):
     available = Column(Boolean, default=True, nullable=False)
     carrier = Column(String, default="DHL Express", nullable=False)
     images_json = Column(Text, default="[]", nullable=False)
+    video_url = Column(String, default="", nullable=False)
 
     orders = relationship("Order", back_populates="product")
 
@@ -221,6 +222,18 @@ class Attachment(Base):
 
 
 Base.metadata.create_all(bind=engine)
+
+
+def migrate_product_media() -> None:
+    columns = {column["name"] for column in inspect(engine).get_columns("products")}
+    if "video_url" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE products ADD COLUMN video_url VARCHAR DEFAULT '' NOT NULL"
+            ))
+
+
+migrate_product_media()
 
 
 def photo_field():
@@ -427,6 +440,7 @@ class ProductOut(BaseModel):
     available: bool
     carrier: str
     images: List[str]
+    video_url: str = ""
     kind: str = "Other"
 
 
@@ -487,6 +501,7 @@ def serialize_product(p: Product) -> ProductOut:
         available=p.available and p.qty > 0,
         carrier=p.carrier,
         images=p.images(),
+        video_url=p.video_url or "",
         kind=getattr(object_session(p).get(ProductKind, p.id), "kind", "Other"),
     )
 
@@ -675,6 +690,7 @@ async def create_product(
     image_urls: str = Form(""),
     kind: str = Form("Other"),
     files: List[UploadFile] = File(default=[]),
+    video: UploadFile = File(default=None),
     _admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -703,6 +719,16 @@ async def create_product(
         if cleaned:
             saved_images.append(cleaned)
 
+    saved_video = ""
+    if video and video.filename:
+        ext = Path(video.filename).suffix.lower()
+        if ext not in {".mp4", ".webm", ".ogg", ".ogv", ".mov", ".m4v"}:
+            raise HTTPException(status_code=400, detail="Video must be MP4, WebM, Ogg or MOV")
+        safe_name = f"{uuid.uuid4().hex}{ext}"
+        dest = UPLOAD_DIR / safe_name
+        dest.write_bytes(await video.read())
+        saved_video = f"/uploads/{safe_name}"
+
     if not saved_images:
         saved_images.append(f"https://placehold.co/600x400/eef2ff/3730a3?text={name.replace(' ', '+')}")
 
@@ -714,6 +740,7 @@ async def create_product(
         available=bool(available) and qty > 0,
         carrier=carrier,
         images_json=json.dumps(saved_images),
+        video_url=saved_video,
     )
     db.add(product)
     db.flush()

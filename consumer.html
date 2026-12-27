@@ -166,6 +166,7 @@ input,select,textarea{background:#0b102099;border-radius:14px}
 /* smaller product photos */
 .grid{grid-template-columns:repeat(auto-fill,minmax(220px,250px));justify-content:center}
 .item .shot img{aspect-ratio:auto;height:170px;object-fit:contain}
+.item video{display:block;width:100%;max-height:220px;border-radius:8px;background:#000;margin-top:10px}
 /* photo popup */
 .shot{cursor:pointer}
 dialog#zoom{width:min(820px,94vw);padding:16px;text-align:center}
@@ -218,6 +219,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const money = n => '$' + Number(n).toFixed(2);
 const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000'
   : location.hostname === 'oliver1627.github.io' ? 'https://sellingportal.onrender.com' : '';
+const mediaUrl = src => src?.startsWith('/') && API_BASE ? API_BASE + src : src;
 const STEPS = ['Paid','Packed','In Transit','Out for Delivery','Delivered'];
 const CARRIERS = ['DHL Express','FedEx Priority','UPS Ground'];
 let token = sessionStorage.getItem('token'), view = 'shop', products = [];
@@ -367,8 +369,9 @@ const views = {
     const [list, cfg] = await Promise.all([api('/products'), api('/config')]);
     products = list; support = cfg.support_email; types = cfg.types;
     return ['Shop', `<div class="tools"><input id="q" type="search" placeholder="Search products" aria-label="Search products"><select id="kind" aria-label="Product type"><option value="">All types</option>${types.map(t => `<option>${t}</option>`).join('')}</select></div><p id="none" hidden>No products match.</p><div class="grid">${products.map(p => `<article class="item" data-kind="${esc(p.kind)}" data-text="${esc((p.name + ' ' + p.description).toLowerCase())}">
-      <div class="shot" data-i="0"><div class="track">${p.images.map((src,i) => `<img src="${esc(src)}" alt="${esc(p.name)}, photo ${i+1}">`).join('')}</div></div>
+      <div class="shot" data-i="0"><div class="track">${p.images.map((src,i) => `<img src="${esc(mediaUrl(src))}" alt="${esc(p.name)}, photo ${i+1}">`).join('')}</div></div>
       ${p.images.length > 1 ? `<div class="dots">${p.images.map((s,i) => `<button type="button" data-slide="${i}" aria-label="Show photo ${i+1}" ${i ? '' : 'aria-current="true"'}></button>`).join('')}</div>` : ''}
+      ${p.video_url ? `<video src="${esc(mediaUrl(p.video_url))}" controls preload="metadata" aria-label="${esc(p.name)} video"></video>` : ''}
       <div class="row"><h3>${esc(p.name)}</h3><span class="price">${money(p.price)}</span></div>
       <p class="mute">${esc(p.description)}</p>
       <p>${p.available ? `${p.qty} in stock, ships by ${esc(p.carrier)}` : 'Out of stock'}</p>

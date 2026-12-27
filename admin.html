@@ -92,13 +92,15 @@ nav b{margin-left:6px;font-size:12px;background:var(--line);border-radius:99px;p
 <label>Price<input name="price" type="number" step="0.01" min="0.01" required></label><label>Quantity<input name="qty" type="number" min="0" required></label>
 <label>Type<select name="kind"><option>Electronics<option>Audio<option>Accessories<option>Clothing<option>Home<option>Other</select></label>
 <label>Carrier<select name="carrier"><option>DHL Express<option>FedEx Priority<option>UPS Ground</select></label>
-<label class="wide">Images<input name="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif"></label><button>Add product</button></form></div></section>
+<label class="wide">Images (select multiple)<input name="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif"></label>
+<label class="wide">Video<input name="video" type="file" accept="video/mp4,video/webm,video/ogg,video/quicktime,video/x-m4v"></label><button>Add product</button></form></div></section>
 <section id="tab-refunds" role="tabpanel" hidden><div id="refunds"></div></section>
 <section id="tab-messages" role="tabpanel" hidden><div id="inbox"></div></section>
 </div></main><div id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s);
 const API_BASE=location.protocol==='file:'?'http://127.0.0.1:8000':location.hostname==='oliver1627.github.io'?'https://sellingportal.onrender.com':'';
+const mediaUrl=v=>v?.startsWith('/')&&API_BASE?API_BASE+v:v;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const STEPS=['Paid','Packed','In Transit','Out for Delivery','Delivered'];
 function toast(m){$('#toast').textContent=m;setTimeout(()=>$('#toast').textContent='',3500)}
@@ -125,7 +127,7 @@ async function load(){
  $('#chart').innerHTML=STEPS.map(t=>{const n=o.filter(x=>x.status===t).length;return `<div class="flow"><span>${t}</span><i style="--w:${n/(o.length||1)*100}%"></i><span>${n}</span></div>`}).join('');
  $('#inbox').innerHTML=m.map(x=>`<article class="card"><h3>${esc(x.subject)}</h3><a href="mailto:${esc(x.email)}">${esc(x.email)}</a><p>${esc(x.message)}</p>${photo(x)}</article>`).join('')||empty('No messages yet.');
  $('#refunds').innerHTML=r.map(x=>`<form class="card" data-refund="${x.id}"><div class="head"><h3>${esc(x.order_number)}, $${x.total.toFixed(2)}</h3>${badge(x.status,x.status==='Requested'?'warn':x.status==='Rejected'?'bad':'')}</div><p class="mute">${esc(x.email)}</p><p>${esc(x.reason)}</p>${photo(x)}${x.status==='Requested'?'<div class="acts"><button value="Approved">Approve refund</button><button class="quiet" value="Rejected">Reject</button></div>':''}</form>`).join('')||empty('No refund requests.');
- $('#stock').innerHTML=p.map(x=>`<form class="card stock" data-product="${x.id}">${x.images[0]?`<img src="${esc(x.images[0])}" alt="">`:'<span class="noimg"></span>'}<div class="who"><h3>${esc(x.name)}</h3>${x.qty<1?badge('Out of stock','bad'):x.qty<5?badge('Low stock','warn'):''}</div><label>Quantity<input name="qty" type="number" min="0" value="${x.qty}" required></label><label>Type<select name="kind">${['Electronics','Audio','Accessories','Clothing','Home','Other'].map(k=>`<option ${k===x.kind?'selected':''}>${k}</option>`).join('')}</select></label><button>Save</button></form>`).join('')||empty('No products yet. Add one in the Add product tab.');
+ $('#stock').innerHTML=p.map(x=>`<form class="card stock" data-product="${x.id}">${x.images[0]?`<img src="${esc(mediaUrl(x.images[0]))}" alt="">`:'<span class="noimg"></span>'}<div class="who"><h3>${esc(x.name)}</h3>${x.qty<1?badge('Out of stock','bad'):x.qty<5?badge('Low stock','warn'):''}</div><label>Quantity<input name="qty" type="number" min="0" value="${x.qty}" required></label><label>Type<select name="kind">${['Electronics','Audio','Accessories','Clothing','Home','Other'].map(k=>`<option ${k===x.kind?'selected':''}>${k}</option>`).join('')}</select></label><button>Save</button></form>`).join('')||empty('No products yet. Add one in the Add product tab.');
  $('#orders').innerHTML=o.map(x=>`<form class="card order" data-order="${x.id}"><div class="head"><div><h3>${esc(x.order_number)}: ${esc(x.product_name)} × ${x.qty}</h3><p class="mute">${esc(x.user_email)}<br>${esc(x.address)} ${esc(x.postal_code)}<br>${esc(x.carrier)}, ${esc(x.tracking_code)}</p></div>${badge(x.status)}</div>
  <div class="edit"><label>Status<select name="status">${STEPS.map(t=>`<option ${t===x.status?'selected':''}>${t}</option>`).join('')}</select></label><label>Note for the customer<input name="tracking_note" value="${esc(x.tracking_note)}"></label><button>Update order</button></div></form>`).join('')||empty('No orders yet.');
 }
