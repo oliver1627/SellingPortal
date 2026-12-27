@@ -448,6 +448,14 @@ class ProfileUpdateRequest(BaseModel):
     sync_latest_order_carrier: bool = False
 
 
+class AddressUpdateRequest(BaseModel):
+    address_type: str = "Home"
+    street_address: str = Field(min_length=3)
+    building_name: str = ""
+    unit_number: str = ""
+    postal_code: str = Field(min_length=3)
+
+
 class ProductOut(BaseModel):
     id: int
     name: str
@@ -705,6 +713,23 @@ def update_my_profile(
     db.commit()
     db.refresh(user)
     return {"profile": get_my_profile(user), "synced_order": synced_order}
+
+
+@app.put("/api/me/address")
+def update_my_address(
+    req: AddressUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    addr_type = req.address_type if req.address_type in ("Home", "Apartment", "Business") else "Home"
+    user.address_type = addr_type
+    user.street_address = req.street_address.strip()
+    user.building_name = "" if addr_type == "Home" else req.building_name.strip()
+    user.unit_number = "" if addr_type == "Home" else req.unit_number.strip()
+    user.postal_code = req.postal_code.strip().upper()
+    db.commit()
+    db.refresh(user)
+    return {"profile": get_my_profile(user)}
 
 
 # ---------------------------------------------------------------------------

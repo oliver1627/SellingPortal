@@ -341,7 +341,8 @@ function addToCart(id){
 async function checkoutCart(){
   try {
     const me = await api('/me/profile');
-    openForm('Checkout with Stripe', address({...me, address: me.street_address}, 'address') + select('Carrier','carrier', CARRIERS, me.preferred_carrier), 'Continue to Stripe',
+    openForm('Checkout with Stripe', address({...me, address: me.street_address}, 'address') + select('Carrier','carrier', CARRIERS, me.preferred_carrier)
+      + '<button type="button" id="add-address">Add your address</button>', 'Continue to Stripe',
       async v => {
         const items = Object.entries(cart).map(([product_id, qty]) => ({product_id:+product_id, qty}));
         const return_url = location.protocol === 'file:' ? 'https://oliver1627.github.io/SellingPortal/consumer.html'
@@ -349,6 +350,23 @@ async function checkoutCart(){
         const {checkout_url} = await api('/orders/checkout-session','POST',{...v, items, return_url});
         location.assign(checkout_url);
       });
+    $('#add-address').onclick = async () => {
+      const form = $('#dlg form');
+      if (!form.reportValidity()) return;
+      const v = Object.fromEntries(new FormData(form));
+      const b = $('#add-address'); b.disabled = true;
+      try {
+        await api('/me/address','PUT',{
+          address_type:v.address_type,
+          street_address:v.address,
+          building_name:v.building_name,
+          unit_number:v.unit_number,
+          postal_code:v.postal_code,
+        });
+        toast('Address added');
+      } catch (err) { toast(err.message); }
+      b.disabled = false;
+    };
   } catch (err) { toast(err.message); }
 }
 const views = {
