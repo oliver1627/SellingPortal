@@ -164,7 +164,15 @@ main button,dialog button,.go{background:linear-gradient(120deg,var(--go),var(--
 input,select,textarea{background:#0b102099;border-radius:14px}
 @media(prefers-reduced-motion:reduce){body::before,header,.item,.order,.item::before,.order::before,h1{animation:none!important}}
 /* smaller product photos */
-.grid{grid-template-columns:repeat(auto-fill,minmax(220px,250px));justify-content:center}
+.grid{grid-template-columns:1fr;justify-content:center}
+.item{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,.65fr);grid-template-rows:auto auto auto auto auto auto;column-gap:16px}
+.item>.shot{grid-column:1;grid-row:1 / span 5}
+.item>.dots{grid-column:1;grid-row:6}
+.item>.row{grid-column:2;grid-row:1}
+.item>.mute{grid-column:2;grid-row:2}
+.item>p:not(.mute){grid-column:2;grid-row:3}
+.item>button[data-add]{grid-column:2;grid-row:4}
+.item>button[data-buy]{grid-column:2;grid-row:5}
 .item .shot img,.item .shot video{flex:0 0 100%;min-width:0;width:100%;height:170px;object-fit:contain;background:#000}
 /* photo popup */
 .shot{cursor:pointer}
@@ -180,7 +188,7 @@ header a,header button{flex:1 0 auto;text-align:center;white-space:nowrap;font-s
 main{padding:20px 12px}
 h1{font-size:36px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.item{padding:10px;border-radius:16px;animation:none}
+.item{display:flex;padding:10px;border-radius:16px;animation:none}
 .item h3{font-size:19px}.price{font-size:20px}
 .item .row{flex-direction:column;gap:2px}
 .item .mute{display:none}
