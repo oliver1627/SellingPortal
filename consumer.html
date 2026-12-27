@@ -215,13 +215,15 @@ input,select,textarea{font-size:16px}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = n => '$' + Number(n).toFixed(2);
+const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000'
+  : location.hostname === 'oliver1627.github.io' ? 'https://sellingportal.onrender.com' : '';
 const STEPS = ['Paid','Packed','In Transit','Out for Delivery','Delivered'];
 const CARRIERS = ['DHL Express','FedEx Priority','UPS Ground'];
 let token = sessionStorage.getItem('token'), view = 'shop', products = [];
 
 function toast(msg){ $('#toast').textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').textContent = '', 3500); }
 async function api(path, method = 'GET', body){
-  const res = await fetch('/api' + path, {method, body: body && JSON.stringify(body),
+  const res = await fetch(API_BASE + '/api' + path, {method, body: body && JSON.stringify(body),
     headers: {'Content-Type':'application/json', ...(token && {Authorization:'Bearer ' + token})}});
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && token) setToken(null);

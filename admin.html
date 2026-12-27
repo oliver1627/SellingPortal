@@ -98,13 +98,14 @@ nav b{margin-left:6px;font-size:12px;background:var(--line);border-radius:99px;p
 </div></main><div id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s);
+const API_BASE=location.protocol==='file:'?'http://127.0.0.1:8000':location.hostname==='oliver1627.github.io'?'https://sellingportal.onrender.com':'';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const STEPS=['Paid','Packed','In Transit','Out for Delivery','Delivered'];
 function toast(m){$('#toast').textContent=m;setTimeout(()=>$('#toast').textContent='',3500)}
 let token=sessionStorage.getItem('adminToken');
 async function api(path,method='GET',body){
  const file=body instanceof FormData;
- const r=await fetch('/api'+path,{method,body:file?body:body&&JSON.stringify(body),headers:{...(!file&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token})}});
+ const r=await fetch(API_BASE+'/api'+path,{method,body:file?body:body&&JSON.stringify(body),headers:{...(!file&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token})}});
  const d=await r.json().catch(()=>({}));
  if(r.status===401||r.status===403){token=null;sessionStorage.removeItem('adminToken');$('#login-view').hidden=false;$('#login').hidden=false;$('#panel').hidden=true;$('#title').hidden=false}
  if(!r.ok) throw Error(typeof d.detail==='string'?d.detail:'Check the form and try again');

@@ -64,11 +64,12 @@ dl{grid-template-columns:1fr}
 <main><h1>Track a shipment</h1><p class="mute">Enter the tracking number from your order.</p><form id="f"><input id="code" aria-label="Tracking number" placeholder="Tracking number" autocomplete="off" required><button>Track</button></form><div id="out" aria-live="polite"></div></main><div id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s);
+const API_BASE=location.protocol==='file:'?'http://127.0.0.1:8000':location.hostname==='oliver1627.github.io'?'https://sellingportal.onrender.com':'';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const STEPS=['Paid','Packed','In Transit','Out for Delivery','Delivered'];
 function toast(m){$('#toast').textContent=m;setTimeout(()=>$('#toast').textContent='',3500)}
 async function track(code){
- try{const r=await fetch('/api/track/'+encodeURIComponent(code));
+ try{const r=await fetch(API_BASE+'/api/track/'+encodeURIComponent(code));
   if(!r.ok) throw Error('No shipment found for that number. Check it and try again.');
   const o=await r.json();
   const at=STEPS.indexOf(o.status);
