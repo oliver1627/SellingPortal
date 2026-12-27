@@ -202,6 +202,7 @@ input,select,textarea{font-size:16px}
   <button data-view="orders">Orders</button>
   <button data-view="profile">Profile</button>
   <a href="tracking.html">Track</a>
+  <a href="#" data-help="0" aria-label="Contact support" title="Contact support">Support</a>
    <button id="auth">Sign in</button>
 </header>
 <main id="main" aria-live="polite"></main>
@@ -360,8 +361,7 @@ const views = {
     const back = r.filter(x => x.status === 'Approved').reduce((n,x) => n + x.total, 0);
     const tile = (k,v) => `<p class="order">${k}<strong>${v}</strong></p>`;
     return ['Dashboard', `<div class="tiles">${tile('Orders',o.length)}${tile('Spent',money(o.reduce((n,x) => n + x.total, 0) - back))}${tile('On the way',o.filter(x => x.status !== 'Delivered').length)}${tile('Refunds',r.length)}</div>
-      <h2>Refunds</h2>${r.map(x => `<p class="order">${esc(x.order_number)}, ${money(x.total)}: <b>${esc(x.status)}</b></p>`).join('') || '<p>No refund requests.</p>'}
-      <p><a href="#" data-help="0">Contact support</a></p>`];
+      <h2>Refunds</h2>${r.map(x => `<p class="order">${esc(x.order_number)}, ${money(x.total)}: <b>${esc(x.status)}</b></p>`).join('') || '<p>No refund requests.</p>'}`];
   },
   async shop(){
     const [list, cfg] = await Promise.all([api('/products'), api('/config')]);
@@ -373,8 +373,7 @@ const views = {
       <p class="mute">${esc(p.description)}</p>
       <p>${p.available ? `${p.qty} in stock, ships by ${esc(p.carrier)}` : 'Out of stock'}</p>
       <button data-add="${p.id}" ${p.available ? '' : 'disabled'}>Add to cart</button>
-      <button data-buy="${p.id}" ${p.available ? '' : 'disabled'}>Buy</button>
-      <a href="#" data-help="${p.id}">Contact support</a></article>`).join('') || '<p>No products yet.</p>'}</div>`];
+      <button data-buy="${p.id}" ${p.available ? '' : 'disabled'}>Buy</button></article>`).join('') || '<p>No products yet.</p>'}</div>`];
   },
   async orders(){
     const [orders, list] = await Promise.all([api('/me/orders'), api('/products')]);
