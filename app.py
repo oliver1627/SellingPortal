@@ -52,7 +52,7 @@ from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, Text, create_engine
@@ -997,7 +997,7 @@ def support_inbox(_admin: User = Depends(require_admin), db: Session = Depends(g
 @app.get("/")
 @app.get("/index.html")
 def serve_home_page():
-    return FileResponse(BASE_DIR / "index.html")
+    return RedirectResponse("/consumer.html", status_code=302)
 
 
 # Files that let phones install the store as an app
