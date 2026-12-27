@@ -80,7 +80,7 @@ nav b{margin-left:6px;font-size:12px;background:var(--line);border-radius:99px;p
 .login-card{padding:24px}
 }
 </style></head>
-<body><header><span class="brand">CommerceStack</span><a href="/consumer.html">Shop</a><a href="/tracking.html">Track</a><a href="/admin.html" aria-current="page">Admin</a></header>
+<body><header><span class="brand">CommerceStack</span><a href="consumer.html" data-page="consumer.html">Shop</a><a href="tracking.html" data-page="tracking.html">Track</a><a href="admin.html" data-page="admin.html" aria-current="page">Admin</a></header>
 <main><div id="login-view"><section class="login-intro"><span>CommerceStack · Store operations</span><h1 id="title">Store admin</h1><p>Manage orders, inventory, refunds, and customer support from one focused workspace.</p><ul><li>Update order progress and tracking</li><li>Keep inventory accurate</li><li>Review refunds and support requests</li></ul></section>
 <form id="login" class="login-card"><div class="login-heading"><span>Store access</span><h2>Sign in to continue</h2><p>Use your administrator credentials to open the store dashboard.</p></div><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button><p class="secure">Secure administrator access</p></form></div>
 <div id="panel" hidden><div class="bar"><h1>Store admin</h1><button type="button" id="out" class="quiet">Sign out</button></div>
@@ -98,6 +98,9 @@ nav b{margin-left:6px;font-size:12px;background:var(--line);border-radius:99px;p
 </div></main><div id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s);
+if(location.protocol==='file:'){
+ document.querySelectorAll('header a[data-page]').forEach(a=>a.href='http://127.0.0.1:8000/'+a.dataset.page);
+}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const STEPS=['Paid','Packed','In Transit','Out for Delivery','Delivered'];
 function toast(m){$('#toast').textContent=m;setTimeout(()=>$('#toast').textContent='',3500)}
