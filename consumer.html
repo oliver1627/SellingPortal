@@ -226,8 +226,8 @@ input,select,textarea{font-size:16px}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = n => '$' + Number(n).toFixed(2);
-const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000'
-  : location.hostname === 'oliver1627.github.io' ? 'https://sellingportal.onrender.com' : '';
+const API_BASE = location.protocol === 'file:' || location.hostname === 'oliver1627.github.io'
+  ? 'https://sellingportal.onrender.com' : '';
 const mediaUrl = src => src?.startsWith('/') && API_BASE ? API_BASE + src : src;
 const STEPS = ['Paid','Packed','In Transit','Out for Delivery','Delivered'];
 const CARRIERS = ['DHL Express','FedEx Priority','UPS Ground'];

@@ -99,7 +99,7 @@ nav b{margin-left:6px;font-size:12px;background:var(--line);border-radius:99px;p
 </div></main><div id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s);
-const API_BASE=location.protocol==='file:'?'http://127.0.0.1:8000':location.hostname==='oliver1627.github.io'?'https://sellingportal.onrender.com':'';
+const API_BASE=location.protocol==='file:'||location.hostname==='oliver1627.github.io'?'https://sellingportal.onrender.com':'';
 const mediaUrl=v=>v?.startsWith('/')&&API_BASE?API_BASE+v:v;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const STEPS=['Paid','Packed','In Transit','Out for Delivery','Delivered'];
