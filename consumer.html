@@ -54,6 +54,7 @@ header a:hover,header button:hover,header [aria-current]{background:#ffffff24}
 h1{color:#0b4f3a}
 .item,.order,#stats,#f,#login,#add,#profile{background:#fff;border:1px solid #dbe6e0;border-radius:20px;box-shadow:0 2px 4px #10261f0f,0 14px 32px #10261f1a}
 #f,#login,#add,#profile{padding:24px}
+#add-address{justify-self:start;font-size:12px;padding:7px 12px}
 .item{transition:translate .2s,box-shadow .2s}
 .item:hover{translate:0 -4px;box-shadow:0 22px 44px #10261f2b}
 main button{box-shadow:0 4px 12px #0b6b4f40}
@@ -342,7 +343,7 @@ async function checkoutCart(){
   try {
     const me = await api('/me/profile');
     openForm('Checkout with Stripe', address({...me, address: me.street_address}, 'address') + select('Carrier','carrier', CARRIERS, me.preferred_carrier)
-      + '<button type="button" id="add-address">Add your address</button>', 'Continue to Stripe',
+      + '<button type="button" id="add-address">Use my current address</button>', 'Continue to Stripe',
       async v => {
         const items = Object.entries(cart).map(([product_id, qty]) => ({product_id:+product_id, qty}));
         const return_url = location.protocol === 'file:' ? 'https://oliver1627.github.io/SellingPortal/consumer.html'
@@ -350,22 +351,16 @@ async function checkoutCart(){
         const {checkout_url} = await api('/orders/checkout-session','POST',{...v, items, return_url});
         location.assign(checkout_url);
       });
-    $('#add-address').onclick = async () => {
-      const form = $('#dlg form');
-      if (!form.reportValidity()) return;
-      const v = Object.fromEntries(new FormData(form));
-      const b = $('#add-address'); b.disabled = true;
-      try {
-        await api('/me/address','PUT',{
-          address_type:v.address_type,
-          street_address:v.address,
-          building_name:v.building_name,
-          unit_number:v.unit_number,
-          postal_code:v.postal_code,
-        });
-        toast('Address added');
-      } catch (err) { toast(err.message); }
-      b.disabled = false;
+    const button = $('#add-address');
+    $('#dlg h2').after(button);
+    button.onclick = () => {
+      if (!me.street_address) return toast('No saved address yet');
+      $('#dlg input[name="address"]').value = me.street_address;
+      $('#dlg select[name="address_type"]').value = me.address_type || 'Home';
+      $('#dlg input[name="building_name"]').value = me.building_name || '';
+      $('#dlg input[name="unit_number"]').value = me.unit_number || '';
+      $('#dlg input[name="postal_code"]').value = me.postal_code || '';
+      toast('Current address selected');
     };
   } catch (err) { toast(err.message); }
 }
