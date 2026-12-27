@@ -417,7 +417,8 @@ async function render(){
 function show(v){ view = v; render(); }
 document.addEventListener('input', e => { if (['q','kind'].includes(e.target.id)) filter(); });
 document.addEventListener('click', e => {
-  const d = e.target.dataset;
+  const target = e.target.closest('[data-view],[data-refund],[data-help],[data-add],[data-remove],[data-buy],[data-again]');
+  const d = target?.dataset || {};
   if (d.view) show(d.view);
   if (d.refund) askRefund(+d.refund);
   if (d.help !== undefined) { e.preventDefault(); contact(+d.help); }
@@ -426,7 +427,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'checkout') checkoutCart();
   if (d.buy) buy(+d.buy);
   if (d.again) { const o = views.last.find(x => x.id === +d.again); buy(o.product_id, o); }
-  if (e.target.id === 'auth') token ? (setToken(null), cart = {}, saveCart(), show('shop')) : signIn();
+  if (e.target.closest('#auth')) token ? (setToken(null), cart = {}, saveCart(), show('shop')) : signIn();
 });
 function slide(card, i){
   const shot = card.querySelector('.shot'), n = shot.querySelectorAll('img,video').length;
