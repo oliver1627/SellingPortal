@@ -150,7 +150,8 @@ header,.item,.order,#f,#login,#add,#profile,dialog{background:linear-gradient(13
 dialog{background:#141a33e6}
 header{border-radius:999px;background-image:linear-gradient(110deg,transparent 40%,#ffffff33 50%,transparent 60%),linear-gradient(135deg,#ffffff1f,#ffffff08);background-size:250% 100%,100% 100%;animation:drop .6s ease-out,sheen 6s ease-in-out infinite}
 @keyframes sheen{from{background-position:150% 0,0 0}to{background-position:-100% 0,0 0}}
-.item,.order{animation:blurIn .8s ease-out backwards,float 7s ease-in-out 1s infinite}
+.item{animation:blurIn .8s ease-out backwards,float 7s ease-in-out 1s infinite}
+.order{animation:none}
 .item:nth-child(2n){animation-delay:.15s,2.5s}.item:nth-child(3n){animation-delay:.3s,4s}
 @keyframes blurIn{from{opacity:0;filter:blur(14px);scale:.92}}
 @keyframes float{50%{transform:translateY(-7px)}}
