@@ -36,7 +36,20 @@ main{padding:24px 12px}input,select{font-size:16px}input[type=file]{height:auto}
 #toast{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 }
 
-#login{display:grid;gap:14px;max-width:360px}
+#login{display:grid;gap:14px}
+#login-view{min-height:calc(100vh - 180px);display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);align-items:center;gap:clamp(32px,7vw,96px);max-width:940px;margin:auto}
+.login-intro{max-width:520px}
+.login-intro>span,.login-heading>span{display:block;color:var(--go);font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:12px}
+.login-intro h1{font-size:clamp(42px,7vw,72px);margin-bottom:18px}
+.login-intro p,.login-heading p{color:var(--mute);font-size:16px}
+.login-intro ul{display:grid;gap:10px;list-style:none;padding:0;margin:28px 0 0;color:var(--mute)}
+.login-intro li{display:flex;align-items:center;gap:10px}
+.login-intro li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--go);box-shadow:0 0 16px #7de3d080}
+.login-card{width:100%;max-width:none;padding:30px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#161d34,#0d1327);box-shadow:0 24px 70px #0008}
+.login-heading{margin-bottom:24px}.login-heading h2{font-size:26px;margin:0 0 8px}
+.login-card label{font-size:14px;color:var(--ink)}
+.login-card input{height:46px}.login-card button{height:46px;margin-top:4px}
+.secure{color:var(--mute);font-size:12px;text-align:center;margin:4px 0 0}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}.bar h1{margin:0}
 nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:24px}
 nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--mute);padding:10px 14px}
@@ -61,10 +74,15 @@ nav b{margin-left:6px;font-size:12px;background:var(--line);border-radius:99px;p
 .order .edit,#add{grid-template-columns:1fr}
 .stock{grid-template-columns:56px 1fr}.stock label,.stock button{grid-column:1/-1}
 }
+@media(max-width:760px){
+#login-view{min-height:auto;grid-template-columns:1fr;gap:26px;padding:24px 0}
+.login-intro{text-align:center}.login-intro h1{font-size:42px}.login-intro ul{display:none}
+.login-card{padding:24px}
+}
 </style></head>
-<body><header><span class="brand">CommerceStack</span><a href="/index.html">Home</a><a href="/consumer.html">Shop</a><a href="/tracking.html">Track</a><a href="/admin.html" aria-current="page">Admin</a></header>
-<main><h1 id="title">Store admin</h1>
-<form id="login" class="card"><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required></label><button>Sign in</button></form>
+<body><header><span class="brand">CommerceStack</span><a href="/consumer.html">Shop</a><a href="/tracking.html">Track</a><a href="/admin.html" aria-current="page">Admin</a></header>
+<main><div id="login-view"><section class="login-intro"><span>CommerceStack · Store operations</span><h1 id="title">Store admin</h1><p>Manage orders, inventory, refunds, and customer support from one focused workspace.</p><ul><li>Update order progress and tracking</li><li>Keep inventory accurate</li><li>Review refunds and support requests</li></ul></section>
+<form id="login" class="login-card"><div class="login-heading"><span>Store access</span><h2>Sign in to continue</h2><p>Use your administrator credentials to open the store dashboard.</p></div><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button><p class="secure">Secure administrator access</p></form></div>
 <div id="panel" hidden><div class="bar"><h1>Store admin</h1><button type="button" id="out" class="quiet">Sign out</button></div>
 <nav role="tablist"><button type="button" role="tab" data-tab="overview" aria-selected="true">Overview<b id="n-overview"></b></button><button type="button" role="tab" data-tab="orders" aria-selected="false">Orders<b id="n-orders"></b></button><button type="button" role="tab" data-tab="stock" aria-selected="false">Stock<b id="n-stock"></b></button><button type="button" role="tab" data-tab="new" aria-selected="false">Add product<b id="n-new"></b></button><button type="button" role="tab" data-tab="refunds" aria-selected="false">Refunds<b id="n-refunds"></b></button><button type="button" role="tab" data-tab="messages" aria-selected="false">Messages<b id="n-messages"></b></button></nav>
 <section id="tab-overview" role="tabpanel"><div id="stats" class="tiles"></div><div class="card"><h2>Orders by status</h2><div id="chart"></div></div></section>
@@ -88,13 +106,13 @@ async function api(path,method='GET',body){
  const file=body instanceof FormData;
  const r=await fetch('/api'+path,{method,body:file?body:body&&JSON.stringify(body),headers:{...(!file&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token})}});
  const d=await r.json().catch(()=>({}));
- if(r.status===401||r.status===403){token=null;sessionStorage.removeItem('adminToken');$('#login').hidden=false;$('#panel').hidden=true;$('#title').hidden=false}
+ if(r.status===401||r.status===403){token=null;sessionStorage.removeItem('adminToken');$('#login-view').hidden=false;$('#login').hidden=false;$('#panel').hidden=true;$('#title').hidden=false}
  if(!r.ok) throw Error(typeof d.detail==='string'?d.detail:'Check the form and try again');
  return d;
 }
 async function load(){
  const [s,p,o,r]=await Promise.all([api('/admin/dashboard'),api('/products'),api('/admin/orders'),api('/admin/refunds')]);
- $('#login').hidden=true;$('#title').hidden=true;$('#panel').hidden=false;
+ $('#login-view').hidden=true;$('#login').hidden=true;$('#title').hidden=true;$('#panel').hidden=false;
  const m=await api('/admin/support');
  const low=p.filter(x=>x.qty<5).length,open=r.filter(x=>x.status==='Requested').length,active=o.filter(x=>x.status!=='Delivered').length;
  const badge=(t,c='')=>`<span class="badge ${c}">${esc(t)}</span>`;
