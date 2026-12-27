@@ -393,7 +393,7 @@ const views = {
     return ['Your orders', orders.map(o => `<article class="order">
       <div class="row"><h3>${esc(o.product_name)} × ${o.qty}</h3><span class="price">${money(o.total)}</span></div>
       <ol class="route">${STEPS.map((s,i) => `<li class="${i <= STEPS.indexOf(o.status) ? 'done' : ''}">${s}</li>`).join('')}</ol>
-      <p>${esc(o.carrier)} tracking number <strong>${esc(o.tracking_code)}</strong></p>
+      <p>${esc(o.carrier)} tracking number <strong>${esc(o.tracking_code)}</strong> <a href="tracking.html?code=${esc(encodeURIComponent(o.tracking_code))}">Track here</a></p>
       <p class="mute">${esc(o.tracking_note)}</p>
       <button data-again="${o.id}">Order again</button> <button data-refund="${o.id}">Request refund</button></article>`).join('') || '<p>No orders yet. Pick something in the shop.</p>'];
   },
