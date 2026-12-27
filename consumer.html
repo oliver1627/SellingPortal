@@ -65,8 +65,7 @@ dialog{box-shadow:0 30px 80px #0006}
 textarea{font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;resize:vertical}
 .shot{overflow:hidden;border-radius:12px;cursor:zoom-in}
 .track{display:flex;transition:translate .5s}
-.item .shot img{flex:0 0 100%;min-width:0;border-radius:0;transition:scale .2s}
-.shot:hover img{scale:2.2}
+.item .shot img{flex:0 0 100%;min-width:0;border-radius:0}
 .dots{display:flex;gap:8px;justify-content:center}
 main .dots button{width:12px;height:12px;padding:0;margin:0;border:0;background:var(--line);box-shadow:none}
 main .dots button[aria-current]{background:var(--go)}
@@ -427,12 +426,6 @@ function slide(card, i){
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
   setInterval(() => document.querySelectorAll('.item:not(:hover):not(:focus-within)').forEach(card => slide(card, +card.querySelector('.shot').dataset.i + 1)), 3000);
 document.addEventListener('click', e => { if (e.target.dataset.slide) slide(e.target.closest('.item'), +e.target.dataset.slide); });
-// zoom toward the pointer
-document.addEventListener('pointermove', e => {
-  const shot = e.target.closest?.('.shot'); if (!shot) return;
-  const r = shot.getBoundingClientRect();
-  shot.querySelectorAll('img').forEach(img => img.style.transformOrigin = `${(e.clientX - r.left) / r.width * 100}% ${(e.clientY - r.top) / r.height * 100}%`);
-});
 document.addEventListener('change', e => {
   const id = e.target.dataset.qty; if (!id) return;
   cart[id] = Math.max(1, Math.min(+e.target.max, Math.floor(+e.target.value) || 1)); saveCart(); render();
