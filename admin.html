@@ -1,0 +1,128 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="theme-color" content="#070a17">
+<meta name="apple-mobile-web-app-title" content="Store">
+<title>Store admin</title><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet"><style>
+:root{color-scheme:dark;--bg:#070a17;--panel:#10162a;--field:#0a0f20;--line:#252e4a;--ink:#eef1fb;--mute:#9aa4c4;--go:#7de3d0;--warn:#ffc46b;--bad:#ff9d8f}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Schibsted Grotesk",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:4px;padding:14px max(16px,calc((100% - 1040px)/2));border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:18px;margin-right:auto}
+header a{color:var(--mute);text-decoration:none;padding:8px 14px;border-radius:8px}
+header a:hover{color:var(--ink)}header [aria-current]{background:var(--panel);color:var(--go)}
+main{max-width:1072px;margin:auto;padding:36px 16px 80px}
+h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.02em;line-height:1.15;margin:0 0 24px}
+h2{font-size:20px;margin:0 0 16px}h3{font-size:16px;margin:0}p{margin:0}
+.mute{color:var(--mute)}a{color:var(--go)}
+form{margin:0}label{display:grid;gap:6px;font-size:13px;color:var(--mute)}
+input,select,button{font:inherit;border-radius:8px;padding:10px 12px;border:1px solid var(--line)}
+input,select{height:42px;width:100%;min-width:0;background:var(--field);color:var(--ink)}
+button{background:var(--go);border-color:var(--go);color:#062a25;font-weight:600;cursor:pointer;white-space:nowrap}
+button:hover{filter:brightness(1.08)}
+button.quiet{background:none;color:var(--ink);border-color:var(--line)}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:12px}
+.head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.badge{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:#7de3d01f;color:var(--go);white-space:nowrap}
+.badge.warn{background:#ffc46b1f;color:var(--warn)}.badge.bad{background:#ff9d8f1f;color:var(--bad)}
+.photo{display:block;max-width:240px;width:100%;border-radius:8px;margin-top:12px}
+#toast{position:fixed;right:16px;bottom:16px;z-index:5;background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:8px;font-weight:600}
+#toast:empty{display:none}
+@media(max-width:600px){
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+header{position:fixed;inset:auto 0 0 0;z-index:4;background:var(--bg);border:0;border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+.brand{display:none}header a{flex:1;text-align:center}
+main{padding:24px 12px}input,select{font-size:16px}input[type=file]{height:auto}
+#toast{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+}
+
+#login{display:grid;gap:14px;max-width:360px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}.bar h1{margin:0}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:24px}
+nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--mute);padding:10px 14px}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--go)}
+nav b{margin-left:6px;font-size:12px;background:var(--line);border-radius:99px;padding:1px 7px;color:var(--ink)}nav b:empty{display:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px}
+.tiles .card{margin:0;color:var(--mute)}.tiles strong{display:block;font-size:30px;color:var(--ink);font-variant-numeric:tabular-nums}
+.tiles .alert strong{color:var(--warn)}
+.flow{display:grid;grid-template-columns:125px 1fr 32px;gap:12px;align-items:center;margin-top:10px}
+.flow i{height:8px;border-radius:99px;background:var(--field);overflow:hidden}.flow i::after{content:"";display:block;height:100%;width:var(--w);background:var(--go)}
+.flow span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.edit{display:grid;gap:12px;align-items:end;margin-top:16px}
+.order .edit{grid-template-columns:200px 1fr auto}
+.stock{display:grid;grid-template-columns:56px 1fr 110px 170px auto;gap:14px;align-items:end}
+.stock .who,.stock>img,.stock>.noimg{align-self:center}
+.stock>img,.noimg{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--field)}
+.who .badge{display:inline-block;margin-top:4px}
+.acts{display:flex;gap:8px;margin-top:16px}
+#add{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:680px}
+#add .wide{grid-column:1/-1}#add button{justify-self:start}input[type=file]{height:auto}
+@media(max-width:700px){
+.order .edit,#add{grid-template-columns:1fr}
+.stock{grid-template-columns:56px 1fr}.stock label,.stock button{grid-column:1/-1}
+}
+</style></head>
+<body><header><span class="brand">CommerceStack</span><a href="/index.html">Home</a><a href="/consumer.html">Shop</a><a href="/tracking.html">Track</a><a href="/admin.html" aria-current="page">Admin</a></header>
+<main><h1 id="title">Store admin</h1>
+<form id="login" class="card"><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required></label><button>Sign in</button></form>
+<div id="panel" hidden><div class="bar"><h1>Store admin</h1><button type="button" id="out" class="quiet">Sign out</button></div>
+<nav role="tablist"><button type="button" role="tab" data-tab="overview" aria-selected="true">Overview<b id="n-overview"></b></button><button type="button" role="tab" data-tab="orders" aria-selected="false">Orders<b id="n-orders"></b></button><button type="button" role="tab" data-tab="stock" aria-selected="false">Stock<b id="n-stock"></b></button><button type="button" role="tab" data-tab="new" aria-selected="false">Add product<b id="n-new"></b></button><button type="button" role="tab" data-tab="refunds" aria-selected="false">Refunds<b id="n-refunds"></b></button><button type="button" role="tab" data-tab="messages" aria-selected="false">Messages<b id="n-messages"></b></button></nav>
+<section id="tab-overview" role="tabpanel"><div id="stats" class="tiles"></div><div class="card"><h2>Orders by status</h2><div id="chart"></div></div></section>
+<section id="tab-orders" role="tabpanel" hidden><div id="orders"></div></section>
+<section id="tab-stock" role="tabpanel" hidden><div id="stock"></div></section>
+<section id="tab-new" role="tabpanel" hidden><div class="card"><form id="add"><label class="wide">Name<input name="name" required></label><label class="wide">Description<input name="description"></label>
+<label>Price<input name="price" type="number" step="0.01" min="0.01" required></label><label>Quantity<input name="qty" type="number" min="0" required></label>
+<label>Type<select name="kind"><option>Electronics<option>Audio<option>Accessories<option>Clothing<option>Home<option>Other</select></label>
+<label>Carrier<select name="carrier"><option>DHL Express<option>FedEx Priority<option>UPS Ground</select></label>
+<label class="wide">Images<input name="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif"></label><button>Add product</button></form></div></section>
+<section id="tab-refunds" role="tabpanel" hidden><div id="refunds"></div></section>
+<section id="tab-messages" role="tabpanel" hidden><div id="inbox"></div></section>
+</div></main><div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const STEPS=['Paid','Packed','In Transit','Out for Delivery','Delivered'];
+function toast(m){$('#toast').textContent=m;setTimeout(()=>$('#toast').textContent='',3500)}
+let token=sessionStorage.getItem('adminToken');
+async function api(path,method='GET',body){
+ const file=body instanceof FormData;
+ const r=await fetch('/api'+path,{method,body:file?body:body&&JSON.stringify(body),headers:{...(!file&&{'Content-Type':'application/json'}),...(token&&{Authorization:'Bearer '+token})}});
+ const d=await r.json().catch(()=>({}));
+ if(r.status===401||r.status===403){token=null;sessionStorage.removeItem('adminToken');$('#login').hidden=false;$('#panel').hidden=true;$('#title').hidden=false}
+ if(!r.ok) throw Error(typeof d.detail==='string'?d.detail:'Check the form and try again');
+ return d;
+}
+async function load(){
+ const [s,p,o,r]=await Promise.all([api('/admin/dashboard'),api('/products'),api('/admin/orders'),api('/admin/refunds')]);
+ $('#login').hidden=true;$('#title').hidden=true;$('#panel').hidden=false;
+ const m=await api('/admin/support');
+ const low=p.filter(x=>x.qty<5).length,open=r.filter(x=>x.status==='Requested').length,active=o.filter(x=>x.status!=='Delivered').length;
+ const badge=(t,c='')=>`<span class="badge ${c}">${esc(t)}</span>`;
+ const photo=x=>x.image?`<img class="photo" src="${esc(x.image)}" alt="Customer photo">`:'';
+ const empty=t=>`<p class="card mute">${t}</p>`;
+ $('#n-orders').textContent=active||'';$('#n-stock').textContent=low||'';$('#n-refunds').textContent=open||'';$('#n-messages').textContent=m.length||'';
+ const tile=(k,v,c='')=>`<div class="card ${c}">${k}<strong>${v}</strong></div>`;
+ $('#stats').innerHTML=tile('Revenue','$'+s.total_revenue.toFixed(2))+tile('Orders',s.total_orders)+tile('Products available',s.active_products)+tile('Open refunds',open,open?'alert':'')+tile('Low stock',low,low?'alert':'');
+ $('#chart').innerHTML=STEPS.map(t=>{const n=o.filter(x=>x.status===t).length;return `<div class="flow"><span>${t}</span><i style="--w:${n/(o.length||1)*100}%"></i><span>${n}</span></div>`}).join('');
+ $('#inbox').innerHTML=m.map(x=>`<article class="card"><h3>${esc(x.subject)}</h3><a href="mailto:${esc(x.email)}">${esc(x.email)}</a><p>${esc(x.message)}</p>${photo(x)}</article>`).join('')||empty('No messages yet.');
+ $('#refunds').innerHTML=r.map(x=>`<form class="card" data-refund="${x.id}"><div class="head"><h3>${esc(x.order_number)}, $${x.total.toFixed(2)}</h3>${badge(x.status,x.status==='Requested'?'warn':x.status==='Rejected'?'bad':'')}</div><p class="mute">${esc(x.email)}</p><p>${esc(x.reason)}</p>${photo(x)}${x.status==='Requested'?'<div class="acts"><button value="Approved">Approve refund</button><button class="quiet" value="Rejected">Reject</button></div>':''}</form>`).join('')||empty('No refund requests.');
+ $('#stock').innerHTML=p.map(x=>`<form class="card stock" data-product="${x.id}">${x.images[0]?`<img src="${esc(x.images[0])}" alt="">`:'<span class="noimg"></span>'}<div class="who"><h3>${esc(x.name)}</h3>${x.qty<1?badge('Out of stock','bad'):x.qty<5?badge('Low stock','warn'):''}</div><label>Quantity<input name="qty" type="number" min="0" value="${x.qty}" required></label><label>Type<select name="kind">${['Electronics','Audio','Accessories','Clothing','Home','Other'].map(k=>`<option ${k===x.kind?'selected':''}>${k}</option>`).join('')}</select></label><button>Save</button></form>`).join('')||empty('No products yet. Add one in the Add product tab.');
+ $('#orders').innerHTML=o.map(x=>`<form class="card order" data-order="${x.id}"><div class="head"><div><h3>${esc(x.order_number)}: ${esc(x.product_name)} × ${x.qty}</h3><p class="mute">${esc(x.user_email)}<br>${esc(x.address)} ${esc(x.postal_code)}<br>${esc(x.carrier)}, ${esc(x.tracking_code)}</p></div>${badge(x.status)}</div>
+ <div class="edit"><label>Status<select name="status">${STEPS.map(t=>`<option ${t===x.status?'selected':''}>${t}</option>`).join('')}</select></label><label>Note for the customer<input name="tracking_note" value="${esc(x.tracking_note)}"></label><button>Update order</button></div></form>`).join('')||empty('No orders yet.');
+}
+document.addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));
+ try{
+  if(f.id==='login'){token=(await api('/auth/login','POST',v)).access_token;sessionStorage.setItem('adminToken',token)}
+  else if(f.id==='add'){await api('/admin/products','POST',new FormData(f));f.reset();toast('Product added')}
+  else if(f.dataset.refund){await api('/admin/refunds/'+f.dataset.refund,'PATCH',{status:e.submitter.value});toast('Refund updated')}
+  else if(f.dataset.product){await api(`/admin/products/${f.dataset.product}/kind`,'PUT',{kind:v.kind});await api('/admin/products/'+f.dataset.product,'PATCH',{qty:+v.qty});toast('Stock saved')}
+  else{await api(`/admin/orders/${f.dataset.order}/status`,'PATCH',v);toast('Order updated')}
+  await load();
+ }catch(err){toast(err.message)}
+});
+function show(id){for(const t of document.querySelectorAll('nav button')){const on=t.dataset.tab===id;t.setAttribute('aria-selected',on);$('#tab-'+t.dataset.tab).hidden=!on}}
+$('nav').onclick=e=>{const t=e.target.closest('button');if(t)show(t.dataset.tab)};
+$('#out').onclick=()=>{sessionStorage.removeItem('adminToken');location.reload()};
+if(token) load().catch(err=>toast(err.message));
+</script></body></html>
