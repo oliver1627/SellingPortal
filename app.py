@@ -49,6 +49,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import List, Optional
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -184,6 +185,22 @@ class PendingSignup(Base):
     code_hash = Column(String, nullable=False)
     sent_at = Column(Integer, nullable=False)
     attempts = Column(Integer, default=0, nullable=False)
+
+
+class PendingCheckout(Base):
+    __tablename__ = "pending_checkouts"
+
+    id = Column(String, primary_key=True)
+    user_email = Column(String, nullable=False)
+    stripe_session_id = Column(String, unique=True, nullable=False)
+    address = Column(String, nullable=False)
+    address_type = Column(String, nullable=False)
+    building_name = Column(String, default="", nullable=False)
+    unit_number = Column(String, default="", nullable=False)
+    postal_code = Column(String, nullable=False)
+    carrier = Column(String, nullable=False)
+    items_json = Column(Text, nullable=False)
+    status = Column(String, default="pending", nullable=False)
 
 
 TYPES = ["Electronics", "Audio", "Accessories", "Clothing", "Home", "Other"]
@@ -460,6 +477,26 @@ class CheckoutRequest(BaseModel):
     unit_number: str = ""
     postal_code: str = ""
     carrier: str
+
+
+class CartCheckoutItem(BaseModel):
+    product_id: int
+    qty: int = Field(gt=0)
+
+
+class CartCheckoutRequest(BaseModel):
+    items: List[CartCheckoutItem] = Field(min_length=1)
+    address: str = Field(min_length=5)
+    address_type: str = "Home"
+    building_name: str = ""
+    unit_number: str = ""
+    postal_code: str = Field(min_length=3)
+    carrier: str
+    return_url: str
+
+
+class ConfirmCheckoutRequest(BaseModel):
+    session_id: str
 
 
 class OrderStatusUpdate(BaseModel):
@@ -860,6 +897,150 @@ def checkout_order(
         "order": serialize_order(order),
         "stripe_client_secret": client_secret,
     }
+
+
+def checkout_return_url(raw_url: str) -> str:
+    parsed = urlparse(raw_url)
+    if parsed.scheme not in {"http", "https"} or parsed.hostname not in {
+        "oliver1627.github.io", "127.0.0.1", "localhost"
+    }:
+        raise HTTPException(status_code=400, detail="Invalid checkout return URL")
+    return raw_url.split("?", 1)[0]
+
+
+@app.post("/api/orders/checkout-session")
+def create_checkout_session(
+    req: CartCheckoutRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not stripe or not STRIPE_SECRET_KEY:
+        raise HTTPException(status_code=503, detail="Stripe is not configured")
+    if req.carrier not in ALLOWED_CARRIERS:
+        raise HTTPException(status_code=400, detail=f"Carrier must be one of {ALLOWED_CARRIERS}")
+
+    line_items = []
+    items = []
+    for item in req.items:
+        product = db.query(Product).filter(Product.id == item.product_id).first()
+        if not product or not product.available or product.qty < item.qty:
+            raise HTTPException(status_code=400, detail="Product is unavailable or insufficient stock")
+        line_items.append({
+            "price_data": {
+                "currency": "usd",
+                "unit_amount": int(round(product.price * 100)),
+                "product_data": {"name": product.name},
+            },
+            "quantity": item.qty,
+        })
+        items.append({"product_id": product.id, "qty": item.qty})
+
+    pending_id = uuid.uuid4().hex
+    pending = PendingCheckout(
+        id=pending_id,
+        user_email=user.email,
+        stripe_session_id=pending_id,
+        address=req.address.strip(),
+        address_type=req.address_type if req.address_type in ("Home", "Apartment", "Business") else "Home",
+        building_name="" if req.address_type == "Home" else req.building_name.strip(),
+        unit_number="" if req.address_type == "Home" else req.unit_number.strip(),
+        postal_code=req.postal_code.strip().upper(),
+        carrier=req.carrier,
+        items_json=json.dumps(items),
+    )
+    db.add(pending)
+    db.flush()
+
+    base_url = checkout_return_url(req.return_url)
+    try:
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            payment_method_types=["card"],
+            line_items=line_items,
+            success_url=f"{base_url}?checkout=success&session_id={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{base_url}?checkout=cancel",
+            client_reference_id=pending_id,
+            metadata={"pending_id": pending_id},
+        )
+    except stripe.error.StripeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=502, detail="Could not start Stripe checkout") from exc
+
+    pending.stripe_session_id = session.id
+    db.commit()
+    return {"checkout_url": session.url}
+
+
+@app.post("/api/orders/confirm")
+def confirm_checkout(
+    req: ConfirmCheckoutRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not stripe or not STRIPE_SECRET_KEY:
+        raise HTTPException(status_code=503, detail="Stripe is not configured")
+    try:
+        session = stripe.checkout.Session.retrieve(req.session_id)
+    except stripe.error.StripeError as exc:
+        raise HTTPException(status_code=502, detail="Could not verify Stripe payment") from exc
+    if session.payment_status != "paid":
+        raise HTTPException(status_code=400, detail="Payment is not complete")
+
+    pending = db.query(PendingCheckout).filter(
+        PendingCheckout.id == session.client_reference_id,
+        PendingCheckout.user_email == user.email,
+        PendingCheckout.stripe_session_id == req.session_id,
+    ).first()
+    if not pending:
+        raise HTTPException(status_code=404, detail="Checkout not found")
+
+    if pending.status == "confirmed":
+        orders = db.query(Order).filter(Order.stripe_payment_intent_id == req.session_id).all()
+        return {"orders": [serialize_order(order) for order in orders]}
+
+    try:
+        items = json.loads(pending.items_json)
+        created = []
+        for item in items:
+            product = db.query(Product).filter(Product.id == item["product_id"]).first()
+            qty = item["qty"]
+            if not product or product.qty < qty:
+                raise HTTPException(status_code=400, detail="Product stock changed during checkout")
+            reserved = db.query(Product).filter(Product.id == product.id, Product.qty >= qty).update(
+                {Product.qty: Product.qty - qty}
+            )
+            if not reserved:
+                raise HTTPException(status_code=400, detail="Not enough stock")
+            order_count = db.query(Order).count() + 1
+            order = Order(
+                order_number=f"ORD-{1000 + order_count}",
+                user_email=user.email,
+                product_id=product.id,
+                qty=qty,
+                total=round(product.price * qty, 2),
+                address=pending.address,
+                address_type=pending.address_type,
+                building_name=pending.building_name,
+                unit_number=pending.unit_number,
+                postal_code=pending.postal_code,
+                carrier=pending.carrier,
+                tracking_code=generate_carrier_tracking_code(pending.carrier),
+                tracking_note="Payment confirmed via Stripe",
+                tracking_updated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+                status="Paid",
+                stripe_payment_intent_id=req.session_id,
+            )
+            db.add(order)
+            db.flush()
+            created.append(order)
+        pending.status = "confirmed"
+        db.commit()
+        for order in created:
+            db.refresh(order)
+        return {"orders": [serialize_order(order) for order in created]}
+    except Exception:
+        db.rollback()
+        raise
 
 
 @app.get("/api/me/orders", response_model=List[OrderOut])

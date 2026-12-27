@@ -341,16 +341,13 @@ function addToCart(id){
 async function checkoutCart(){
   try {
     const me = await api('/me/profile');
-    openForm('Checkout', address({...me, address: me.street_address}, 'address') + select('Carrier','carrier', CARRIERS, me.preferred_carrier), 'Place test order',
+    openForm('Checkout with Stripe', address({...me, address: me.street_address}, 'address') + select('Carrier','carrier', CARRIERS, me.preferred_carrier), 'Continue to Stripe',
       async v => {
-        try {
-          // one order per product; each leaves the cart as soon as it succeeds
-          for (const [id, qty] of Object.entries(cart)) {
-            await api('/orders/checkout','POST',{...v, product_id:+id, qty});
-            delete cart[id]; saveCart();
-          }
-        } catch (err) { render(); throw err; }
-        toast('Order placed'); show('orders');
+        const items = Object.entries(cart).map(([product_id, qty]) => ({product_id:+product_id, qty}));
+        const return_url = location.protocol === 'file:' ? 'https://oliver1627.github.io/SellingPortal/consumer.html'
+          : location.origin + location.pathname;
+        const {checkout_url} = await api('/orders/checkout-session','POST',{...v, items, return_url});
+        location.assign(checkout_url);
       });
   } catch (err) { toast(err.message); }
 }
@@ -367,7 +364,7 @@ const views = {
     return ['Your cart', lines.map(({p, qty}) => `<article class="order"><div class="row"><h3>${esc(p.name)}</h3><span class="price">${money(p.price * qty)}</span></div>
       <label>Quantity<input type="number" data-qty="${p.id}" min="1" max="${p.qty}" value="${qty}" style="max-width:120px"></label>
       <button data-remove="${p.id}">Remove</button></article>`).join('')
-      + `<p class="price">Total ${money(lines.reduce((n,l) => n + l.p.price * l.qty, 0))}</p><button id="checkout">Checkout</button>`];
+      + `<p class="price">Total ${money(lines.reduce((n,l) => n + l.p.price * l.qty, 0))}</p><button id="checkout">Checkout with Stripe</button>`];
   },
   async dashboard(){
     const [o, r] = await Promise.all([api('/me/orders'), api('/me/refunds')]);
@@ -465,7 +462,22 @@ $('#next').onclick = () => showMedia(at + 1);
 $('#shut').onclick = () => $('#zoom').close();
 $('#zoom').onclick = e => { if (e.target.id === 'zoom') $('#zoom').close(); };  // click outside
 $('#zoom').onkeydown = e => { if (e.key === 'ArrowLeft') showMedia(at - 1); if (e.key === 'ArrowRight') showMedia(at + 1); };
-setToken(token); render();
+setToken(token);
+const params = new URLSearchParams(location.search);
+if (params.get('checkout') === 'success' && params.get('session_id')) {
+  api('/orders/confirm','POST',{session_id:params.get('session_id')})
+    .then(() => {
+      cart = {}; saveCart(); history.replaceState({},'',location.pathname);
+      toast('Payment complete'); show('orders');
+    })
+    .catch(err => toast(err.message));
+} else {
+  if (params.get('checkout') === 'cancel') {
+    history.replaceState({},'',location.pathname);
+    toast('Checkout canceled');
+  }
+  render();
+}
 </script>
 </body>
 </html>
