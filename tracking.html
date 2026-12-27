@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="theme-color" content="#070a17">
+<meta name="apple-mobile-web-app-title" content="Store">
+<title>Track a shipment</title><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet"><style>
+:root{color-scheme:dark;--bg:#070a17;--panel:#10162a;--field:#0a0f20;--line:#252e4a;--ink:#eef1fb;--mute:#9aa4c4;--go:#7de3d0;--warn:#ffc46b;--bad:#ff9d8f}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Schibsted Grotesk",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:4px;padding:14px max(16px,calc((100% - 1040px)/2));border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:18px;margin-right:auto}
+header a{color:var(--mute);text-decoration:none;padding:8px 14px;border-radius:8px}
+header a:hover{color:var(--ink)}header [aria-current]{background:var(--panel);color:var(--go)}
+main{max-width:1072px;margin:auto;padding:36px 16px 80px}
+h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.02em;line-height:1.15;margin:0 0 24px}
+h2{font-size:20px;margin:0 0 16px}h3{font-size:16px;margin:0}p{margin:0}
+.mute{color:var(--mute)}a{color:var(--go)}
+form{margin:0}label{display:grid;gap:6px;font-size:13px;color:var(--mute)}
+input,select,button{font:inherit;border-radius:8px;padding:10px 12px;border:1px solid var(--line)}
+input,select{height:42px;width:100%;min-width:0;background:var(--field);color:var(--ink)}
+button{background:var(--go);border-color:var(--go);color:#062a25;font-weight:600;cursor:pointer;white-space:nowrap}
+button:hover{filter:brightness(1.08)}
+button.quiet{background:none;color:var(--ink);border-color:var(--line)}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:12px}
+.head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.badge{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:#7de3d01f;color:var(--go);white-space:nowrap}
+.badge.warn{background:#ffc46b1f;color:var(--warn)}.badge.bad{background:#ff9d8f1f;color:var(--bad)}
+.photo{display:block;max-width:240px;width:100%;border-radius:8px;margin-top:12px}
+#toast{position:fixed;right:16px;bottom:16px;z-index:5;background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:8px;font-weight:600}
+#toast:empty{display:none}
+@media(max-width:600px){
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+header{position:fixed;inset:auto 0 0 0;z-index:4;background:var(--bg);border:0;border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+.brand{display:none}header a{flex:1;text-align:center}
+main{padding:24px 12px}input,select{font-size:16px}
+#toast{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+}
+
+main{max-width:752px}
+h1{margin-bottom:8px}
+#f{display:flex;gap:8px;margin:24px 0}#f input{flex:1;font-size:17px;padding:13px 16px}#f button{padding:0 26px}
+.result{padding:28px}
+.status{font-size:clamp(26px,5vw,34px);letter-spacing:-.02em;line-height:1.2;margin:0 0 4px}
+.route{display:grid;grid-template-columns:repeat(5,1fr);list-style:none;margin:32px 0;padding:0;text-align:center;font-size:13px}
+.route li{position:relative;padding-top:34px;color:var(--mute)}
+.route li::before{content:"";position:absolute;top:2px;left:calc(50% - 10px);width:20px;height:20px;border-radius:50%;background:var(--panel);border:2px solid var(--line);z-index:1}
+.route li+li::after{content:"";position:absolute;top:11px;right:50%;width:100%;height:2px;background:var(--line)}
+.route .done{color:var(--ink)}.route .done::before{background:var(--go);border-color:var(--go)}.route .done::after{background:var(--go)!important}
+.route [aria-current]{font-weight:700}.route [aria-current]::before{box-shadow:0 0 0 6px #7de3d033}
+.note{background:var(--field);border-radius:8px;padding:12px 16px;margin-bottom:24px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:0;border-top:1px solid var(--line);padding-top:20px}
+dt{font-size:13px;color:var(--mute)}dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.error{color:var(--bad)}
+@media(max-width:600px){
+.result{padding:20px}
+.route{grid-template-columns:1fr;text-align:left;margin:24px 0}
+.route li{padding:0 0 22px 36px}.route li:last-child{padding-bottom:0}
+.route li::before{top:0;left:0}
+.route li+li::after{top:-22px;left:9px;right:auto;width:2px;height:22px}
+dl{grid-template-columns:1fr}
+}
+</style></head>
+<body><header><span class="brand">CommerceStack</span><a href="/index.html">Home</a><a href="/consumer.html">Shop</a><a href="/tracking.html" aria-current="page">Track</a><a href="/admin.html">Admin</a></header>
+<main><h1>Track a shipment</h1><p class="mute">Enter the tracking number from your order.</p><form id="f"><input id="code" aria-label="Tracking number" placeholder="Tracking number" autocomplete="off" required><button>Track</button></form><div id="out" aria-live="polite"></div></main><div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const STEPS=['Paid','Packed','In Transit','Out for Delivery','Delivered'];
+function toast(m){$('#toast').textContent=m;setTimeout(()=>$('#toast').textContent='',3500)}
+async function track(code){
+ try{const r=await fetch('/api/track/'+encodeURIComponent(code));
+  if(!r.ok) throw Error('No shipment found for that number. Check it and try again.');
+  const o=await r.json();
+  const at=STEPS.indexOf(o.status);
+  const row=(k,v)=>v?`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`:'';
+  $('#out').innerHTML=`<article class="card result"><h2 class="status">${esc(o.status)}</h2><p class="mute">${esc(o.product_name)}</p>
+  <ol class="route">${STEPS.map((s,i)=>`<li class="${i<=at?'done':''}" ${i===at?'aria-current="step"':''}>${s}</li>`).join('')}</ol>
+  ${o.tracking_note?`<p class="note">${esc(o.tracking_note)}</p>`:''}
+  <dl>${row('Tracking number',o.tracking_code)}${row('Carrier',o.carrier)}${row('Order',o.order_number)}${row('Last updated',o.tracking_updated_at)}</dl></article>`;
+ }catch(e){$('#out').innerHTML=`<p class="card error">${esc(e.message)}</p>`}
+}
+$('#f').onsubmit=e=>{e.preventDefault();track($('#code').value.trim())};
+const q=new URLSearchParams(location.search).get('code'); if(q){$('#code').value=q;track(q)}
+</script></body></html>
