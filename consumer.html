@@ -364,7 +364,7 @@ const views = {
     return ['Your cart', lines.map(({p, qty}) => `<article class="order"><div class="row"><h3>${esc(p.name)}</h3><span class="price">${money(p.price * qty)}</span></div>
       <label>Quantity<input type="number" data-qty="${p.id}" min="1" max="${p.qty}" value="${qty}" style="max-width:120px"></label>
       <button data-remove="${p.id}">Remove</button></article>`).join('')
-      + `<p class="price">Total ${money(lines.reduce((n,l) => n + l.p.price * l.qty, 0))}</p><button id="checkout">Checkout with Stripe</button>`];
+      + `<p class="price">Total ${money(lines.reduce((n,l) => n + l.p.price * l.qty, 0))}</p><button id="checkout">Checkout</button>`];
   },
   async dashboard(){
     const [o, r] = await Promise.all([api('/me/orders'), api('/me/refunds')]);
